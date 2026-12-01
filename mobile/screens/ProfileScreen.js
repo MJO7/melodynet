@@ -3,11 +3,13 @@ import { View, Text, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PostCard from '../components/PostCard';
 import { SignInButton } from '../components/SignInButton';
+import { getSession } from '../lib/session';
 import { mockPosts, FOLLOWING } from '../data/mockPosts';
 import { colors, spacing } from '../theme';
 
 export function ProfileScreen({ signedIn = false, onSignIn }) {
   const [tab, setTab] = useState('Posts');
+  const session = getSession();
 
   const user = {
     username: mockPosts[0]?.author?.username || 'melody_maker',
@@ -34,7 +36,13 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
       <FlatList
         data={posts}
         keyExtractor={p => p.id}
-        renderItem={({ item }) => <PostCard post={item} />}
+        renderItem={({ item }) => (
+          <PostCard
+            post={item}
+            token={session?.token ?? null}
+            currentUser={session?.user ?? null}
+          />
+        )}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <>
