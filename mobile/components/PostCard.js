@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, Image, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, Image, StyleSheet } from 'react-native';
 import { colors, spacing } from '../theme';
+
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 
 // Reaction levels match the backend: dislike / like / very_like.
 const REACTIONS = [
@@ -19,10 +21,89 @@ function timeAgo(iso) {
   return `${Math.round(mins / (60 * 24))}d`;
 }
 
-export default function PostCard({ post }) {
+export default function PostCard({ post, token = null, currentUser = null }) {
   // Local state only for now; this will become PUT/DELETE /posts/:id/reaction.
   const [myReaction, setMyReaction] = useState(post.my_reaction);
   const [playing, setPlaying] = useState(false);   // UI only, no real audio yet
+
+  const [openComments, setOpenComments] = useState(false);
+  const [comments, setComments] = useState(post.comments || []);
+  const [nextAfter, setNextAfter] = useState(null);
+  const [commentCount, setCommentCount] = useState(post.comment_count || 0);
+  const [draft, setDraft] = useState('');
+  const [commentError, setCommentError] = useState('');
+
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+
+  const loadComments = async (after = null) => {
+    try {
+      setCommentError('');
+      const qs = after != null ? `?after=${after}` : '';
+      const res = await fetch(`${API_BASE}/posts/${post.id}/comments${qs}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setCommentError(data.error || 'Could not load comments');
+        return;
+      }
+      setComments((prev) => (after != null ? [...prev, ...data.comments] : data.comments));
+      setNextAfter(data.next_after ?? null);
+    } catch {
+      setCommentError('Network error loading comments');
+    }
+  };
+
+  const toggleComments = () => {
+    const next = !openComments;
+    setOpenComments(next);
+    if (next && comments.length === 0) loadComments();
+  };
+
+  const addComment = async () => {
+    const body = draft.trim();
+    if (!body) return;
+    if (!token) {
+      setCommentError('Sign in to comment');
+      return;
+    }
+    try {
+      setCommentError('');
+      const res = await fetch(`${API_BASE}/posts/${post.id}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ body }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCommentError(data.error || 'Could not post comment');
+        return;
+      }
+      setComments((prev) => [...prev, data.comment]);
+      setCommentCount((c) => c + 1);
+      setDraft('');
+    } catch {
+      setCommentError('Network error posting comment');
+    }
+  };
+
+  const deleteComment = async (id) => {
+    if (!token) return;
+    try {
+      setCommentError('');
+      const res = await fetch(`${API_BASE}/comments/${id}`, {
+        method: 'DELETE',
+        headers: authHeaders,
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setCommentError(data.error || 'Could not delete comment');
+        return;
+      }
+      setComments((prev) => prev.filter((c) => c.id !== id));
+      setCommentCount((c) => Math.max(0, c - 1));
+    } catch {
+      setCommentError('Network error deleting comment');
+    }
+  };
 
   const countFor = (type) => {
     const base = (post.reactions[type] || 0) - (post.my_reaction === type ? 1 : 0);
@@ -90,8 +171,55 @@ export default function PostCard({ post }) {
           );
         })}
         <View style={{ flex: 1 }} />
-        <Text style={styles.muted}>💬 {post.comment_count}</Text>
+        <Pressable onPress={toggleComments}>
+          <Text style={styles.muted}>💬 {commentCount}</Text>
+        </Pressable>
       </View>
+
+      {openComments ? (
+        <View style={styles.comments}>
+          {comments.map((c) => {
+            const canDelete =
+              currentUser &&
+              (currentUser.id === c.author_id || currentUser.username === c.author?.username);
+            return (
+              <View key={c.id} style={styles.commentRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.commentAuthor}>
+                    {c.author?.display_name}{' '}
+                    <Text style={styles.muted}>@{c.author?.username} · {timeAgo(c.created_at)}</Text>
+                  </Text>
+                  <Text style={styles.commentBody}>{c.body}</Text>
+                </View>
+                {canDelete ? (
+                  <Pressable onPress={() => deleteComment(c.id)}>
+                    <Text style={styles.muted}>✕</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
+          {nextAfter != null ? (
+            <Pressable onPress={() => loadComments(nextAfter)} style={{ marginBottom: spacing.sm }}>
+              <Text style={styles.loadMore}>Load more</Text>
+            </Pressable>
+          ) : null}
+          {commentError ? <Text style={styles.error}>{commentError}</Text> : null}
+          <View style={styles.commentForm}>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Add a comment..."
+              placeholderTextColor={colors.muted}
+              maxLength={1000}
+              style={styles.commentInput}
+            />
+            <Pressable onPress={addComment} style={styles.commentBtn}>
+              <Text style={styles.commentBtnText}>Post</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -131,4 +259,24 @@ const styles = StyleSheet.create({
   },
   pillActive: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
   pillText: { color: colors.text, fontSize: 13 },
+  comments: {
+    marginTop: spacing.md, paddingTop: spacing.md,
+    borderTopWidth: 1, borderTopColor: colors.border,
+  },
+  commentRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.sm },
+  commentAuthor: { color: colors.text, fontWeight: '600', fontSize: 13 },
+  commentBody: { color: colors.text, fontSize: 14, marginTop: 2 },
+  loadMore: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  error: { color: '#e11d48', fontSize: 12, marginBottom: spacing.sm },
+  commentForm: { flexDirection: 'row', alignItems: 'center' },
+  commentInput: {
+    flex: 1, color: colors.text, backgroundColor: colors.accentSoft,
+    borderRadius: 10, paddingHorizontal: spacing.md, paddingVertical: 8,
+    marginRight: spacing.sm, fontSize: 14,
+  },
+  commentBtn: {
+    backgroundColor: colors.accent, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 8,
+  },
+  commentBtnText: { color: '#fff', fontWeight: '600', fontSize: 13 },
 });
