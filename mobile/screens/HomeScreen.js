@@ -5,6 +5,7 @@ import PostCard from '../components/PostCard';
 import { SignInButton } from '../components/SignInButton';
 import { request } from '../lib/api';
 import { getSession } from '../lib/session';
+import { toCardPost } from '../lib/cardPost';
 import { colors, spacing } from '../theme';
 
 const FEED_TABS = [
@@ -21,15 +22,8 @@ const EMPTY_TEXT = {
   recommended: 'No recommendations yet. React to some posts and check back.',
 };
 
-// PostCard expects a display name and the artist as plain text.
-const toCardPost = (p) => ({
-  ...p,
-  author: { ...p.author, display_name: p.author.display_name || p.author.username },
-  song: p.song ? { ...p.song, artist: p.song.artist.name } : null,
-});
-
 // Home feed, loaded from GET /explore.
-export function HomeScreen({ signedIn = false, onSignIn, onPressAuthor = null }) {
+export function HomeScreen({ signedIn = false, onSignIn, onPressAuthor = null, onPressSong = null }) {
   const session = signedIn ? getSession() : null;
   const token = session?.token ?? null;
 
@@ -140,6 +134,7 @@ export function HomeScreen({ signedIn = false, onSignIn, onPressAuthor = null })
             token={token}
             currentUser={session?.user ?? null}
             onPressAuthor={onPressAuthor}
+            onPressSong={onPressSong}
           />
         )}
         contentContainerStyle={styles.list}

@@ -30,7 +30,7 @@ function formatDuration(seconds) {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-export function ExploreScreen({ onPressUser = null }) {
+export function ExploreScreen({ onPressUser = null, onPressSong = null, onPressArtist = null }) {
   const [query, setQuery] = useState('');
   const [activeType, setActiveType] = useState('all');
 
@@ -212,26 +212,38 @@ export function ExploreScreen({ onPressUser = null }) {
     if (groupType === 'songs') {
       const duration = formatDuration(item.duration_seconds);
       return (
-        <View key={`song-${item.id}`} style={styles.card}>
+        <TouchableOpacity
+          key={`song-${item.id}`}
+          style={styles.card}
+          onPress={() => onPressSong?.(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${item.title}`}
+        >
           <Text style={styles.cardTitle}>{item.title}</Text>
           <Text style={styles.cardMeta}>
             {item.artist?.name || 'Unknown artist'}
             {item.album ? ` · ${item.album}` : ''}
             {duration ? ` · ${duration}` : ''}
           </Text>
-        </View>
+        </TouchableOpacity>
       );
     }
 
     return (
-      <View key={`artist-${item.id}`} style={styles.card}>
+      <TouchableOpacity
+        key={`artist-${item.id}`}
+        style={styles.card}
+        onPress={() => onPressArtist?.(item.id)}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${item.name}`}
+      >
         <Text style={styles.cardTitle}>{item.name}</Text>
         {item.bio ? (
           <Text style={styles.cardBody} numberOfLines={2}>
             {item.bio}
           </Text>
         ) : null}
-      </View>
+      </TouchableOpacity>
     );
   };
 

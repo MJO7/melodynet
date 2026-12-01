@@ -35,6 +35,7 @@ export function ProfileScreen({
   onPressAuthor = null,
   onOpenList = null,
   onLogout = null,
+  onPressSong = null,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const session = getSession();
@@ -207,6 +208,7 @@ export function ProfileScreen({
             token={token}
             currentUser={session?.user ?? null}
             onPressAuthor={onPressAuthor}
+            onPressSong={onPressSong}
           />
         )}
         contentContainerStyle={styles.list}
