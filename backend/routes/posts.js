@@ -1,7 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
-const { parseId, parsePaging } = require('../lib/util');
+const { parseId, parsePaging, isHttpUrl } = require('../lib/util');
 
 const router = express.Router();
 
@@ -47,6 +47,9 @@ router.post('/posts', requireAuth, async (req, res) => {
   if (body === undefined) return res.status(400).json({ error: 'body must be a string up to 2000 chars' });
   if (imageUrl === undefined || audioUrl === undefined) {
     return res.status(400).json({ error: 'image_url and audio_url must be strings up to 500 chars' });
+  }
+  if ((imageUrl && !isHttpUrl(imageUrl)) || (audioUrl && !isHttpUrl(audioUrl))) {
+    return res.status(400).json({ error: 'image_url and audio_url must be http(s) URLs' });
   }
   if (!body && !imageUrl && !audioUrl) {
     return res.status(400).json({ error: 'post needs body, image_url, or audio_url' });

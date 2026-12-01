@@ -2,12 +2,29 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { requireAuth, signToken } = require('../middleware/auth');
+const { createAttemptLimiter } = require('../middleware/attemptLimiter');
+const { isHttpUrl } = require('../lib/util');
 
 const router = express.Router();
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PUBLIC_COLS = 'id, username, email, display_name, bio, avatar_url, created_at';
+
+// Compared against when the account does not exist, so a login for an unknown user
+// takes as long as one with a wrong password and does not reveal which usernames exist.
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
+
+// Failed logins are limited per account+address and per address (15 minute window).
+const WINDOW_MS = 15 * 60 * 1000;
+const accountLimiter = createAttemptLimiter({
+  windowMs: WINDOW_MS,
+  max: Number(process.env.LOGIN_MAX_PER_ACCOUNT) || 10,
+});
+const addressLimiter = createAttemptLimiter({
+  windowMs: WINDOW_MS,
+  max: Number(process.env.LOGIN_MAX_PER_ADDRESS) || 50,
+});
 
 // POST /auth/signup { username, email, password, display_name? }
 router.post('/auth/signup', async (req, res) => {
@@ -51,14 +68,26 @@ router.post('/auth/login', async (req, res) => {
     return res.status(400).json({ error: 'identifier and password required' });
   }
 
+  const accountKey = `${req.ip}|${identifier}`;
+  const wait = Math.max(accountLimiter.blockedFor(accountKey), addressLimiter.blockedFor(req.ip));
+  if (wait > 0) {
+    res.set('Retry-After', String(wait));
+    return res.status(429).json({ error: 'too many failed attempts, try again later' });
+  }
+
   const { rows } = await pool.query(
     `SELECT ${PUBLIC_COLS}, password_hash FROM users WHERE username = $1 OR email = $1`,
     [identifier]
   );
   const row = rows[0];
-  const ok = row && (await bcrypt.compare(password, row.password_hash));
-  if (!ok) return res.status(401).json({ error: 'invalid credentials' });
+  const matches = await bcrypt.compare(password, row ? row.password_hash : DUMMY_HASH);
+  if (!row || !matches) {
+    accountLimiter.fail(accountKey);
+    addressLimiter.fail(req.ip);
+    return res.status(401).json({ error: 'invalid credentials' });
+  }
 
+  accountLimiter.clear(accountKey);
   delete row.password_hash;
   res.json({ user: row, token: signToken(row.id) });
 });
@@ -81,6 +110,9 @@ router.patch('/me', requireAuth, async (req, res) => {
     if (v !== null && (typeof v !== 'string' || v.length > limits[f])) {
       return res.status(400).json({ error: `${f} must be a string up to ${limits[f]} chars or null` });
     }
+  }
+  if (req.body.avatar_url != null && !isHttpUrl(req.body.avatar_url)) {
+    return res.status(400).json({ error: 'avatar_url must be an http(s) URL' });
   }
 
   const sets = fields.map((f, i) => `${f} = $${i + 2}`).join(', ');
