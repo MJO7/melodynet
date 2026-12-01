@@ -29,14 +29,21 @@ const USERS = [
   ['seed_eli', 'Eli Brooks', 'Rock lifer.'],
 ];
 
+// [name, bio, genre, song titles]
 const CATALOG = [
-  ['Weightless Band', 'Dreamy indie from the coast.', ['Weightless', 'Float On Static', 'Paper Moons']],
-  ['Midnight Club', 'Late-night synthwave.', ['Midnight Drive', 'Neon Rain', 'After Hours']],
-  ['Pink & White', 'Bright, bubbly pop.', ['Cotton Candy Sky', 'Sugar Rush']],
-  ['The Stage Left', 'Loud guitars, louder crowds.', ['Front Row', 'Encore', 'Soundcheck']],
-  ['Juniper Hollow', 'Quiet folk storytelling.', ['Pine and Ember', 'Slow River']],
-  ['Kilo Sunrise', 'Hip hop with a jazz pulse.', ['Golden Hour', 'Blue Note Mornings']],
+  ['Weightless Band', 'Dreamy indie from the coast.', 'indie', ['Weightless', 'Float On Static', 'Paper Moons']],
+  ['Midnight Club', 'Late-night synthwave.', 'synthwave', ['Midnight Drive', 'Neon Rain', 'After Hours']],
+  ['Pink & White', 'Bright, bubbly pop.', 'pop', ['Cotton Candy Sky', 'Sugar Rush']],
+  ['The Stage Left', 'Loud guitars, louder crowds.', 'rock', ['Front Row', 'Encore', 'Soundcheck']],
+  ['Juniper Hollow', 'Quiet folk storytelling.', 'folk', ['Pine and Ember', 'Slow River']],
+  ['Kilo Sunrise', 'Hip hop with a jazz pulse.', 'hip-hop', ['Golden Hour', 'Blue Note Mornings']],
 ];
+
+// Each user's favourite genre, so reactions (and recommendations) differ by taste.
+const TASTE = {
+  seed_ava: 'indie', seed_marcus: 'hip-hop', seed_priya: 'hip-hop', seed_leo: 'synthwave',
+  seed_sofia: 'pop', seed_noah: 'synthwave', seed_zara: 'folk', seed_eli: 'rock',
+};
 
 const BODIES = [
   'This one has been on repeat all week.',
@@ -75,14 +82,16 @@ async function main() {
     }
 
     const songIds = [];
-    for (const [name, bio, titles] of CATALOG) {
+    const genreOf = new Map();          // song id -> genre
+    for (const [name, bio, genre, titles] of CATALOG) {
       const a = await client.query('INSERT INTO artists (name, bio) VALUES ($1, $2) RETURNING id', [name, bio]);
       for (const title of titles) {
         const s = await client.query(
-          'INSERT INTO songs (artist_id, title, duration_seconds) VALUES ($1, $2, $3) RETURNING id',
-          [a.rows[0].id, title, 150 + Math.floor(rand() * 120)]
+          'INSERT INTO songs (artist_id, title, genre, duration_seconds) VALUES ($1, $2, $3, $4) RETURNING id',
+          [a.rows[0].id, title, genre, 150 + Math.floor(rand() * 120)]
         );
         songIds.push(s.rows[0].id);
+        genreOf.set(s.rows[0].id, genre);
       }
     }
 
@@ -94,25 +103,27 @@ async function main() {
       }
     }
 
-    // 40 posts spread over the last 10 days. A few are "hits" with lots of reactions.
+    // 80 posts spread over the last 10 days. A few are "hits" with lots of reactions.
     // Inserted oldest-first so post ids increase with created_at, like real data
     // (the "newest" feed pages by id).
     const postIds = [];
-    const ages = Array.from({ length: 40 }, () => Math.floor(rand() * 240)).sort((a, b) => b - a);
+    const ages = Array.from({ length: 80 }, () => Math.floor(rand() * 240)).sort((a, b) => b - a);
     for (const hoursAgo of ages) {
       const withSong = rand() < 0.8;
+      const songId = withSong ? pick(songIds) : null;
       const p = await client.query(
         `INSERT INTO posts (author_id, song_id, body, created_at)
          VALUES ($1, $2, $3, now() - make_interval(hours => $4)) RETURNING id`,
-        [pick(userIds), withSong ? pick(songIds) : null, pick(BODIES), hoursAgo]
+        [pick(userIds), songId, pick(BODIES), hoursAgo]
       );
-      postIds.push([p.rows[0].id, rand() < 0.15]);
+      postIds.push([p.rows[0].id, rand() < 0.15, genreOf.get(songId)]);
     }
 
-    for (const [postId, isHit] of postIds) {
-      const reactors = userIds.filter(() => rand() < (isHit ? 0.9 : 0.3));
-      for (const u of reactors) {
-        const type = isHit && rand() < 0.7 ? 'very_like' : pick(REACTION_TYPES);
+    for (const [postId, isHit, genre] of postIds) {
+      for (const [i, u] of userIds.entries()) {
+        const isFavourite = genre !== undefined && TASTE[USERS[i][0]] === genre;
+        if (rand() >= (isFavourite ? 0.7 : isHit ? 0.8 : 0.2)) continue;
+        const type = isFavourite || (isHit && rand() < 0.7) ? 'very_like' : pick(REACTION_TYPES);
         await client.query('INSERT INTO reactions (post_id, user_id, type) VALUES ($1, $2, $3)', [postId, u, type]);
       }
       const commentCount = isHit ? 2 + Math.floor(rand() * 3) : Math.floor(rand() * 2);
