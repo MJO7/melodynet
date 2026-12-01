@@ -29,7 +29,7 @@ const toCardPost = (p) => ({
 });
 
 // Home feed, loaded from GET /explore.
-export function HomeScreen({ signedIn = false, onSignIn }) {
+export function HomeScreen({ signedIn = false, onSignIn, onPressAuthor = null }) {
   const session = signedIn ? getSession() : null;
   const token = session?.token ?? null;
 
@@ -130,7 +130,12 @@ export function HomeScreen({ signedIn = false, onSignIn }) {
         data={needsSignIn ? [] : posts}
         keyExtractor={(p) => String(p.id)}
         renderItem={({ item }) => (
-          <PostCard post={item} token={token} currentUser={session?.user ?? null} />
+          <PostCard
+            post={item}
+            token={token}
+            currentUser={session?.user ?? null}
+            onPressAuthor={onPressAuthor}
+          />
         )}
         contentContainerStyle={styles.list}
         ListEmptyComponent={empty}

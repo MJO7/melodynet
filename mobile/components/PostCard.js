@@ -21,7 +21,7 @@ function timeAgo(iso) {
   return `${Math.round(mins / (60 * 24))}d`;
 }
 
-export default function PostCard({ post, token = null, currentUser = null }) {
+export default function PostCard({ post, token = null, currentUser = null, onPressAuthor = null }) {
   // Reaction counts come from the server; the local copy only exists so a tap can
   // apply optimistically and roll back if the request fails.
   const [reactions, setReactions] = useState(post.reactions || {});
@@ -178,13 +178,26 @@ export default function PostCard({ post, token = null, currentUser = null }) {
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{author.display_name[0].toUpperCase()}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
+        <Pressable
+          onPress={() => onPressAuthor?.(author.username)}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${author.display_name}'s profile`}
+        >
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>
+              {(author.display_name || author.username || '?')[0].toUpperCase()}
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
+          style={{ flex: 1 }}
+          onPress={() => onPressAuthor?.(author.username)}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${author.display_name}'s profile`}
+        >
           <Text style={styles.name}>{author.display_name}</Text>
           <Text style={styles.muted}>@{author.username} · {timeAgo(post.created_at)}</Text>
-        </View>
+        </Pressable>
       </View>
 
       {post.body ? <Text style={styles.body}>{post.body}</Text> : null}
@@ -212,7 +225,11 @@ export default function PostCard({ post, token = null, currentUser = null }) {
               {post.song ? post.song.title : 'Audio clip'}
             </Text>
             <Text style={styles.muted} numberOfLines={1}>
-              {post.song ? post.song.artist : `by ${author.display_name}`}
+              {post.song
+                ? typeof post.song.artist === 'string'
+                  ? post.song.artist
+                  : post.song.artist?.name ?? ''
+                : `by ${author.display_name}`}
             </Text>
           </View>
         </Pressable>

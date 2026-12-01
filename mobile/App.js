@@ -7,10 +7,11 @@ import { ExploreScreen } from './screens/ExploreScreen';
 import { AuthScreen } from './screens/AuthScreen';
 import { PostScreen } from './screens/PostScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
+import { UserListScreen } from './screens/UserListScreen';
 import { getSession, saveSession } from './lib/session';
 import { colors, spacing } from './theme';
 
-// Bottom navigation. Home and Profile are built; Explore and Post are placeholders.
+// Bottom navigation.
 const TABS = [
   { key: 'home', label: 'Home', icon: '⌂' },
   { key: 'explore', label: 'Explore', icon: '⌕' },
@@ -22,6 +23,10 @@ export default function App() {
   const [tab, setTab] = useState('home');
   const [session, setSession] = useState(getSession());
   const [showAuth, setShowAuth] = useState(false);
+  // Set when viewing someone else's profile; their screen covers the tab bar.
+  const [viewedUsername, setViewedUsername] = useState(null);
+  // Set when a profile's Followers/Following count is tapped.
+  const [viewedList, setViewedList] = useState(null);
 
   const signedIn = Boolean(session);
 
@@ -29,6 +34,23 @@ export default function App() {
     saveSession(next);
     setSession(next);
     setShowAuth(false);
+  }
+
+  function openProfile(username) {
+    if (!username) return;
+    if (session?.user?.username === username) {
+      setViewedUsername(null);
+      setTab('profile');
+      return;
+    }
+    setViewedUsername(username);
+  }
+
+  // Followers/following of whoever's profile is on screen.
+  function openList(kind) {
+    const name = viewedUsername || session?.user?.username;
+    if (!name) return;
+    setViewedList({ username: name, kind });
   }
 
   // Signing in is optional: the feed is public, so auth covers the app only while
@@ -42,15 +64,56 @@ export default function App() {
     );
   }
 
+  if (viewedList) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <UserListScreen
+          username={viewedList.username}
+          kind={viewedList.kind}
+          onBack={() => setViewedList(null)}
+          onPressUser={(name) => {
+            setViewedList(null);
+            openProfile(name);
+          }}
+        />
+      </SafeAreaProvider>
+    );
+  }
+
+  if (viewedUsername) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <ProfileScreen
+          username={viewedUsername}
+          onBack={() => setViewedUsername(null)}
+          onPressAuthor={openProfile}
+          onSignIn={() => setShowAuth(true)}
+          onOpenList={openList}
+        />
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
       <View style={styles.root}>
         <View style={styles.content}>
           {tab === 'home' ? (
-            <HomeScreen signedIn={signedIn} onSignIn={() => setShowAuth(true)} />
+            <HomeScreen
+              signedIn={signedIn}
+              onSignIn={() => setShowAuth(true)}
+              onPressAuthor={openProfile}
+            />
           ) : tab === 'profile' ? (
-            <ProfileScreen signedIn={signedIn} onSignIn={() => setShowAuth(true)} />
+            <ProfileScreen
+              signedIn={signedIn}
+              onSignIn={() => setShowAuth(true)}
+              onPressAuthor={openProfile}
+              onOpenList={openList}
+            />
           ) : tab === 'explore' ? (
             <ExploreScreen />
           ) : tab === 'post' ? (
