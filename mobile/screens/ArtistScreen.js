@@ -52,7 +52,14 @@ export function ArtistScreen({ id, onBack, onPressSong }) {
       {artist ? (
         <View style={styles.hero}>
           <CoverArt uri={artist.image_url} size={132} round label={artist.name[0].toUpperCase()} />
-          <Text style={styles.name}>{artist.name}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.name}>{artist.name}</Text>
+            {artist.is_verified ? (
+              <View style={styles.badge} accessibilityLabel="Verified artist">
+                <Text style={styles.badgeText}>✓</Text>
+              </View>
+            ) : null}
+          </View>
           {artist.bio ? <Text style={styles.bio}>{artist.bio}</Text> : null}
           <Text style={styles.meta}>
             {artist.post_count} {artist.post_count === 1 ? 'post' : 'posts'} using their songs
@@ -115,9 +122,25 @@ const styles = StyleSheet.create({
   backText: { color: colors.text, fontSize: 30, fontWeight: '700', lineHeight: 30 },
   title: { color: colors.text, fontSize: 22, fontWeight: '800' },
   hero: { alignItems: 'center', marginBottom: spacing.sm },
-  name: {
-    color: colors.text, fontSize: 24, fontWeight: '800', textAlign: 'center', marginTop: spacing.lg,
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.lg,
   },
+  name: {
+    color: colors.text, fontSize: 24, fontWeight: '800', textAlign: 'center',
+  },
+  badge: {
+    marginLeft: spacing.sm,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: '#fff', fontSize: 12, fontWeight: '800', lineHeight: 16 },
   bio: { color: colors.text, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: spacing.sm },
   meta: { color: colors.muted, fontSize: 13, marginTop: spacing.xs },
   section: {

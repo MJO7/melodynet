@@ -75,7 +75,14 @@ export function SongScreen({ id, onBack, onPressArtist, onPressAuthor, onPressSo
             accessibilityRole="button"
             accessibilityLabel={`Open ${song.artist.name}`}
           >
-            <Text style={styles.artist}>{song.artist.name}</Text>
+            <View style={styles.artistRow}>
+              <Text style={styles.artist}>{song.artist.name}</Text>
+              {song.artist.is_verified ? (
+                <View style={styles.badge} accessibilityLabel="Verified artist">
+                  <Text style={styles.badgeText}>✓</Text>
+                </View>
+              ) : null}
+            </View>
           </Pressable>
           <Text style={styles.meta}>
             {[song.album, formatDuration(song.duration_seconds)].filter(Boolean).join(' · ')}
@@ -139,7 +146,18 @@ const styles = StyleSheet.create({
   songTitle: {
     color: colors.text, fontSize: 22, fontWeight: '800', textAlign: 'center', marginTop: spacing.lg,
   },
-  artist: { color: colors.accent, fontSize: 16, fontWeight: '700', marginTop: spacing.xs },
+  artistRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.xs },
+  artist: { color: colors.accent, fontSize: 16, fontWeight: '700' },
+  badge: {
+    marginLeft: spacing.sm,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: '#fff', fontSize: 11, fontWeight: '800', lineHeight: 14 },
   meta: { color: colors.muted, fontSize: 13, marginTop: spacing.xs },
   section: {
     color: colors.muted, fontSize: 13, fontWeight: '700', alignSelf: 'flex-start',
