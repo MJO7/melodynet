@@ -21,7 +21,13 @@ function timeAgo(iso) {
   return `${Math.round(mins / (60 * 24))}d`;
 }
 
-export default function PostCard({ post, token = null, currentUser = null, onPressAuthor = null }) {
+export default function PostCard({
+  post,
+  token = null,
+  currentUser = null,
+  onPressAuthor = null,
+  onPressSong = null,
+}) {
   // Reaction counts come from the server; the local copy only exists so a tap can
   // apply optimistically and roll back if the request fails.
   const [reactions, setReactions] = useState(post.reactions || {});
@@ -226,7 +232,13 @@ export default function PostCard({ post, token = null, currentUser = null, onPre
           ) : (
             <Text style={styles.play}>{post.audio_url ? (playing ? '❚❚' : '▶') : '♪'}</Text>
           )}
-          <View style={{ flex: 1 }}>
+          <Pressable
+            style={{ flex: 1 }}
+            disabled={!(post.song && onPressSong)}
+            onPress={() => onPressSong(post.song.id)}
+            accessibilityRole="link"
+            accessibilityLabel={post.song ? `Open ${post.song.title}` : undefined}
+          >
             <Text style={styles.songTitle} numberOfLines={1}>
               {post.song ? post.song.title : 'Audio clip'}
             </Text>
@@ -237,7 +249,7 @@ export default function PostCard({ post, token = null, currentUser = null, onPre
                   : post.song.artist?.name ?? ''
                 : `by ${author.display_name}`}
             </Text>
-          </View>
+          </Pressable>
         </Pressable>
       ) : null}
 

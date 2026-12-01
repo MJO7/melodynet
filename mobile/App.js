@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './screens/HomeScreen';
@@ -8,7 +8,9 @@ import { AuthScreen } from './screens/AuthScreen';
 import { PostScreen } from './screens/PostScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { UserListScreen } from './screens/UserListScreen';
-import { getSession, saveSession, clearSession } from './lib/session';
+import { SongScreen } from './screens/SongScreen';
+import { ArtistScreen } from './screens/ArtistScreen';
+import { getSession, saveSession, clearSession, loadSession } from './lib/session';
 import { colors, spacing } from './theme';
 
 // Bottom navigation.
@@ -22,13 +24,34 @@ const TABS = [
 export default function App() {
   const [tab, setTab] = useState('home');
   const [session, setSession] = useState(getSession());
+  // False until the saved sign-in (if any) has been restored and checked.
+  const [ready, setReady] = useState(false);
+  // Song and artist pages stack on top of whatever is showing, so back returns to it
+  // (including song -> artist -> song).
+  const [detail, setDetail] = useState([]);
   const [showAuth, setShowAuth] = useState(false);
   // Set when viewing someone else's profile; their screen covers the tab bar.
   const [viewedUsername, setViewedUsername] = useState(null);
   // Set when a profile's Followers/Following count is tapped.
   const [viewedList, setViewedList] = useState(null);
 
+  useEffect(() => {
+    let alive = true;
+    loadSession().then((restored) => {
+      if (!alive) return;
+      setSession(restored);
+      setReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const signedIn = Boolean(session);
+
+  const openSong = (id) => setDetail((stack) => [...stack, { kind: 'song', id: String(id) }]);
+  const openArtist = (id) => setDetail((stack) => [...stack, { kind: 'artist', id: String(id) }]);
+  const closeDetail = () => setDetail((stack) => stack.slice(0, -1));
 
   function handleLogin(next) {
     saveSession(next);
@@ -39,6 +62,7 @@ export default function App() {
   function handleLogout() {
     clearSession();
     setSession(null);
+    setDetail([]);
     setViewedUsername(null);
     setViewedList(null);
     setTab('home');
@@ -46,6 +70,7 @@ export default function App() {
 
   function openProfile(username) {
     if (!username) return;
+    setDetail([]);
     if (session?.user?.username === username) {
       setViewedUsername(null);
       setTab('profile');
@@ -58,7 +83,19 @@ export default function App() {
   function openList(kind) {
     const name = viewedUsername || session?.user?.username;
     if (!name) return;
+    setDetail([]);
     setViewedList({ username: name, kind });
+  }
+
+  if (!ready) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <View style={styles.placeholder}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      </SafeAreaProvider>
+    );
   }
 
   // Signing in is optional: the feed is public, so auth covers the app only while
@@ -68,6 +105,35 @@ export default function App() {
       <SafeAreaProvider>
         <StatusBar style="light" />
         <AuthScreen onLogin={handleLogin} onCancel={() => setShowAuth(false)} />
+      </SafeAreaProvider>
+    );
+  }
+
+  const top = detail[detail.length - 1];
+  const detailScreen = !top ? null : top.kind === 'song' ? (
+    <SongScreen
+      key={`song-${top.id}`}
+      id={top.id}
+      onBack={closeDetail}
+      onPressArtist={openArtist}
+      onPressAuthor={openProfile}
+      onPressSong={openSong}
+    />
+  ) : (
+    <ArtistScreen
+      key={`artist-${top.id}`}
+      id={top.id}
+      onBack={closeDetail}
+      onPressSong={openSong}
+    />
+  );
+
+  // Opened from a profile or follower list: those screens replace the whole app.
+  if (detailScreen && (viewedList || viewedUsername)) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        {detailScreen}
       </SafeAreaProvider>
     );
   }
@@ -97,6 +163,7 @@ export default function App() {
           username={viewedUsername}
           onBack={() => setViewedUsername(null)}
           onPressAuthor={openProfile}
+          onPressSong={openSong}
           onSignIn={() => setShowAuth(true)}
           onOpenList={openList}
         />
@@ -107,13 +174,17 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <View style={styles.root}>
+      {/* The page underneath stays mounted (just hidden) while a song or artist page is
+          open, so Back returns to the same search results and feed position. */}
+      {detailScreen ? <View style={styles.root}>{detailScreen}</View> : null}
+      <View style={[styles.root, detailScreen ? styles.hidden : null]}>
         <View style={styles.content}>
           {tab === 'home' ? (
             <HomeScreen
               signedIn={signedIn}
               onSignIn={() => setShowAuth(true)}
               onPressAuthor={openProfile}
+              onPressSong={openSong}
             />
           ) : tab === 'profile' ? (
             <ProfileScreen
@@ -122,9 +193,10 @@ export default function App() {
               onPressAuthor={openProfile}
               onOpenList={openList}
               onLogout={handleLogout}
+              onPressSong={openSong}
             />
           ) : tab === 'explore' ? (
-            <ExploreScreen onPressUser={openProfile} />
+            <ExploreScreen onPressUser={openProfile} onPressSong={openSong} onPressArtist={openArtist} />
           ) : tab === 'post' ? (
             <PostScreen
               signedIn={signedIn}
@@ -156,6 +228,7 @@ export default function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { flex: 1 },
+  hidden: { display: 'none' },
   placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   placeholderText: { color: colors.muted, fontSize: 16 },
   bar: { backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border },
