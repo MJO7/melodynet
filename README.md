@@ -1,10 +1,342 @@
-# MelodyNet [Tentative name, can be changed]
-Our app is a mobile-based social media app that focuses on creating and viewing posts, and finding friends through music. 
+# MelodyNet
 
-The primary features are:
-The ability for anyone, including both users and music creators, to share text and image posts with background audio/music segments. Users can like and comment on these posts. The verified/official song and artist page is linked below every post that uses their song.
-The ability to view other profiles, and see that user’s posts and songs they listen to.
-A search functionality in which users can search for text in posts, specific songs used in posts, and usernames
-An explore page where users can filter posts by: Newest, Trending (posts with abnormally high likes), and Recommended (posts with music similar to the user’s listening and viewing history)
-Pages for verified/official songs and artists, in which users can be linked to see their future concerts.
-A profile page which shows friends, followers, previous posts, profile picture, favorite genre of songs, and username.
+A music-centred social app: share posts with a song attached, react and comment, follow
+people, search across songs, artists, people and posts, and browse songs and artist pages.
+
+Built with **React Native (Expo)** on the client and **Node.js + Express + PostgreSQL** on the
+server.
+
+Features:
+
+- Post text, an image link, an audio link, and/or a linked song
+- Three reaction levels (dislike / like / very like) and comments
+- Profiles with follower/following counts, a post list, and follow / unfollow
+- Explore feed: Newest, Trending, Following and For You (personalised by genre, follows, reactions)
+- Search across posts, users, songs and artists, with filters and paging
+- Song and artist pages, with a ✓ badge on verified artists
+
+This README covers two ways to run the app:
+
+1. **On this computer, in a browser** — the reliable way to demo it.
+2. **On an iPhone via Expo Go** — the app as a phone app. It needs a bit more setup (an Expo
+   account, a LAN address, and firewall access).
+
+---
+
+## 1. Prerequisites
+
+| Requirement | Check |
+|---|---|
+| Node.js 18 or newer | `node --version` |
+| npm | `npm --version` |
+| PostgreSQL 14+ — **only for Option B below** | `psql --version` |
+
+All commands assume you start in the repository root:
+
+```
+melodynet/
+├── backend/          Express API, migrations runner, seed script
+├── db/migrations/    001_init.sql, 002_reaction_levels.sql, 003_song_genres.sql
+├── db/seed/          sample artists and songs (SQL)
+└── mobile/           React Native (Expo) app
+```
+
+---
+
+## 2. Get a database
+
+Pick **one** option. Option A needs no installation and is the quickest on Windows;
+Option B is the standard approach on macOS and Linux.
+
+### Option A — bundled PostgreSQL (Windows, no install)
+
+```powershell
+cd backend
+npm install
+npm install --no-save --no-package-lock --ignore-scripts @embedded-postgres/windows-x64
+```
+
+Create and start the database. **Leave this window open** — it is the database server:
+
+```powershell
+# still in backend/
+$bin  = "$PWD\node_modules\@embedded-postgres\windows-x64\native\bin"
+$data = "$PWD\.pgdata"
+
+New-Item -ItemType Directory -Force $data | Out-Null
+& "$bin\initdb.exe" -D $data -U postgres -A trust -E UTF8 --locale=C
+& "$bin\postgres.exe" -D $data -p 5433 -c listen_addresses=127.0.0.1
+```
+
+You should see `database system is ready to accept connections`.
+
+> `initdb` only runs once. On later runs, use just the `postgres.exe` line. If you see
+> `lock file "postmaster.pid" already exists`, the server is already running — that is fine.
+
+### Option B — your own PostgreSQL (macOS / Linux, or Windows if installed)
+
+Start PostgreSQL, then from the **repository root**:
+
+```bash
+createdb -U postgres melodynet_dev
+psql -U postgres -d melodynet_dev -f db/migrations/001_init.sql
+psql -U postgres -d melodynet_dev -f db/migrations/002_reaction_levels.sql
+psql -U postgres -d melodynet_dev -f db/migrations/003_song_genres.sql
+```
+
+macOS/Homebrew note: your superuser is usually your own username, so drop `-U postgres`.
+
+---
+
+## 3. Configure the backend
+
+```powershell
+cd backend
+copy .env.example .env          # macOS/Linux: cp .env.example .env
+notepad .env                    # macOS/Linux: nano .env
+```
+
+Set the three values:
+
+```ini
+# Option A (bundled Postgres on port 5433)
+DATABASE_URL=postgres://postgres@127.0.0.1:5433/melodynet_dev
+
+# Option B (your own Postgres on 5432) — include your password
+# DATABASE_URL=postgres://postgres:YOUR_PASSWORD@127.0.0.1:5432/melodynet_dev
+
+PORT=3000
+JWT_SECRET=replace-this-with-a-long-random-string
+```
+
+The API refuses to start without `DATABASE_URL` and `JWT_SECRET`.
+
+`.env` is gitignored — it is never committed, and it must not be.
+
+### Create the schema (Option A only)
+
+Option B already applied the migrations with `psql`. For Option A, run this from `backend/`
+(the database server must be running):
+
+```powershell
+@'
+const fs = require('fs');
+const { Client } = require('pg');
+
+(async () => {
+  const adminUrl = 'postgres://postgres@127.0.0.1:5433/postgres';
+  const appUrl = 'postgres://postgres@127.0.0.1:5433/melodynet_dev';
+
+  const admin = new Client({ connectionString: adminUrl });
+  await admin.connect();
+  const exists = await admin.query("SELECT 1 FROM pg_database WHERE datname = 'melodynet_dev'");
+  if (exists.rowCount === 0) await admin.query('CREATE DATABASE melodynet_dev');
+  await admin.end();
+
+  const db = new Client({ connectionString: appUrl });
+  await db.connect();
+  for (const file of ['001_init.sql', '002_reaction_levels.sql', '003_song_genres.sql']) {
+    await db.query(fs.readFileSync(`../db/migrations/${file}`, 'utf8'));
+  }
+  await db.end();
+  console.log('schema ready');
+})().catch((err) => { console.error(err.message); process.exit(1); });
+'@ | node -
+```
+
+Expected: `schema ready`.
+
+---
+
+## 4. Add sample content (recommended)
+
+```powershell
+# in backend/, with the database running
+node scripts/seed.js
+```
+
+Expected: `seeded 8 users, 15 songs, 80 posts`.
+
+This fills the feed, search, profiles and explore pages with content. It is optional — the app
+works without it, but everything will look empty until users post. The script is safe to re-run:
+it only replaces its own `seed_` users and sample artists.
+
+---
+
+## 5. Run the API
+
+In `backend/` (this is the second window; the database is the first):
+
+```powershell
+node index.js
+```
+
+Expected: `listening on 3000`.
+
+Check it in another window:
+
+```powershell
+curl.exe http://127.0.0.1:3000/health        # macOS/Linux: curl http://127.0.0.1:3000/health
+```
+
+Expected: `{"ok":true,"db":true}`. A `503` means the API is up but cannot reach the database —
+check `DATABASE_URL`.
+
+---
+
+## 6. Run the app on this computer (browser)
+
+From the **repository root**:
+
+```powershell
+cd mobile
+npm ci
+npx expo start
+```
+
+`npm ci` (not `npm install`) installs the exact dependency versions from the lockfile. If you
+see an error about `expo-secure-store` or a missing plugin, run `npm ci` again.
+
+Metro prints a QR code and a menu. Press **`w`** to open the web build, or open
+**http://localhost:8081** in Chrome or Edge.
+
+Then, in the app:
+
+1. Tap **Sign in** (top-right of Home) and create an account.
+2. You land on the feed — the seeded posts are visible immediately, because the feed is public.
+3. Try **Explore** (search and filters), tap a post's song to open its song page, then the
+   artist page, and tap an avatar to view and follow that person.
+
+> **Following** and **For You** start empty for a brand-new account; they fill in once you follow
+> people and react to posts. **Newest**, **Trending** and search work immediately.
+
+Stop Metro with `Ctrl+C`. The database stays in `backend/.pgdata` and keeps its data.
+
+---
+
+## 7. Run the app on an iPhone (Expo Go)
+
+The phone must reach both the API and Metro over your local network, so the computer and phone
+need to be on the same Wi-Fi, and the app must be told the computer's address.
+
+1. Find the computer's local IPv4 address:
+
+   ```powershell
+   ipconfig            # macOS/Linux: ifconfig | grep "inet "
+   ```
+
+   Use the address on your Wi-Fi adapter, for example `192.168.1.20`.
+
+2. Start Metro with that address baked in (from `mobile/`):
+
+   ```powershell
+   $env:EXPO_PUBLIC_API_URL = "http://192.168.1.20:3000"     # macOS/Linux: export EXPO_PUBLIC_API_URL=http://192.168.1.20:3000
+   npx expo start
+   ```
+
+3. Install **Expo Go** from the App Store, open it, and **sign in with a free Expo account**.
+   Expo Go requires an account to open projects in SDK 58.
+
+4. Scan the QR code Metro prints, or open `exp://192.168.1.20:8081` in Safari and choose
+   "Open in Expo Go".
+
+5. If the phone cannot connect, allow the ports through the firewall:
+
+   ```powershell
+   # Administrator PowerShell
+   New-NetFirewallRule -DisplayName "MelodyNet API"   -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow
+   New-NetFirewallRule -DisplayName "MelodyNet Metro" -Direction Inbound -Protocol TCP -LocalPort 8081 -Action Allow
+   ```
+
+   Also make sure the network profile is **Private**, not Public.
+
+**Campus Wi-Fi caveat:** networks such as eduroam often block device-to-device traffic, so the
+phone cannot reach the computer even with the firewall open. Use a phone hotspot or a home
+network instead.
+
+---
+
+## 8. Tests
+
+Tests need a separate database whose name ends in `_test`; they rebuild its schema themselves.
+Create it once — from the **repository root**, then `cd backend`:
+
+```powershell
+@'
+const { Client } = require('pg');
+(async () => {
+  const c = new Client({ connectionString: 'postgres://postgres@127.0.0.1:5433/postgres' });
+  await c.connect();
+  await c.query('CREATE DATABASE melodynet_test');
+  await c.end();
+})().catch((e) => console.error(e.message));
+'@ | node -
+```
+
+Then run the suites:
+
+```powershell
+cd backend
+$env:TEST_DATABASE_URL = "postgres://postgres@127.0.0.1:5433/melodynet_test"
+
+node --test --test-isolation=none test/api.test.js
+node --test --test-isolation=none test/explore.test.js
+node --test --test-isolation=none test/security.test.js
+node --test --test-isolation=none test/verified.test.js
+```
+
+`--test-isolation=none` runs the file in-process, which works in restricted shells. On a normal
+machine you can instead run them all with `node --test --test-concurrency=1 test/` (the files
+share one database, so they must not run in parallel).
+
+There is no `npm test` script; `npm test` in `backend/` still prints the placeholder error.
+
+---
+
+## 9. API at a glance
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/health` | — | Server and database status |
+| POST | `/auth/signup` | — | Create an account |
+| POST | `/auth/login` | — | Log in (username or email) |
+| GET/PATCH | `/me` | ✓ | Read or edit your profile |
+| GET | `/users/:username` | optional | Profile with counts and `is_following` |
+| POST/DELETE | `/users/:username/follow` | ✓ | Follow / unfollow |
+| GET | `/users/:username/followers`, `/following` | — | User lists |
+| GET | `/users/:username/posts` | optional | A user's posts |
+| POST | `/posts` | ✓ | Create a post |
+| GET | `/posts/:id` | optional | Read a single post |
+| DELETE | `/posts/:id` | ✓ | Delete your post |
+| GET/POST | `/posts/:id/comments` | — / ✓ | Comments |
+| PUT/DELETE | `/posts/:id/reaction` | ✓ | Set or remove your reaction |
+| GET | `/songs/:id`, `/artists/:id` | optional | Song and artist pages |
+| GET | `/search?q=` | optional | Posts, users, songs and artists |
+| GET | `/explore?sort=` | optional | `newest`, `trending`, `following`, `recommended` |
+
+---
+
+## 10. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `JWT_SECRET is not set; check backend/.env` | No `.env`, or `node index.js` started outside `backend/`. |
+| `PluginError: Failed to resolve plugin for module "expo-secure-store"` | Mobile dependencies are stale. Run `npm ci` in `mobile/`. |
+| `npm.ps1 cannot be loaded because running scripts is disabled` | PowerShell policy. Use `npm.cmd` / `npx.cmd` instead, or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. |
+| `EADDRINUSE: address already in use :::3000` | Another API instance is running. Stop it, or change `PORT`. |
+| `lock file "postmaster.pid" already exists` | The database is already running — do not start a second one. |
+| `initdb: could not create directory ... Permission denied` | Antivirus or a protected folder. Use a folder under your user profile, or allow `postgres.exe`. |
+| App shows "Cannot reach the server at ..." | API is not running, or on a phone `EXPO_PUBLIC_API_URL` points at the wrong IP. |
+| Expo Go: "You need to be signed in" | Sign in to a free Expo account in Expo Go. |
+| `dotslash ... Access is denied` at Expo start | Harmless — Expo falls back to a bundled React Native DevTools. |
+| Empty feed | Run `node scripts/seed.js` in `backend/`, or create a few posts yourself. |
+
+---
+
+## 11. Notes
+
+- `.env` and `backend/.pgdata` are gitignored. For the course submission, include `.env` inside the
+  tarball (not in Git) so the app can run without extra configuration.
+- Ports used by default: **3000** (API), **5433** (bundled database), **5432** (your own
+  PostgreSQL), **8081** (Metro).
+- Not yet implemented: file uploads (images/audio are URLs), concert listings, and a map view.
