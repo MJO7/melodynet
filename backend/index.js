@@ -15,6 +15,18 @@ if (!process.env.DATABASE_URL) {         // pg would silently fall back to PG* d
 const app = express();
 app.use(express.json());                 // parse JSON request bodies (needed once we add POST routes)
 
+// CORS, so the Expo web app (a different origin) can call the API. Auth uses Bearer
+// tokens, not cookies, so allowing any origin does not expose a signed-in session.
+app.use((req, res, next) => {
+  res.set({
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+  });
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 app.get('/health', async (req, res) => { // GET /health -> checks the database too
   try {
     await pool.query('SELECT 1');
