@@ -30,7 +30,7 @@ function formatDuration(seconds) {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-export function ExploreScreen() {
+export function ExploreScreen({ onPressUser = null }) {
   const [query, setQuery] = useState('');
   const [activeType, setActiveType] = useState('all');
 
@@ -191,7 +191,13 @@ export function ExploreScreen() {
 
     if (groupType === 'users') {
       return (
-        <View key={`user-${item.id}`} style={styles.card}>
+        <TouchableOpacity
+          key={`user-${item.id}`}
+          style={styles.card}
+          onPress={() => onPressUser?.(item.username)}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${item.display_name || item.username}'s profile`}
+        >
           <Text style={styles.cardTitle}>{item.display_name || item.username}</Text>
           <Text style={styles.cardMeta}>@{item.username}</Text>
           {item.bio ? (
@@ -199,7 +205,7 @@ export function ExploreScreen() {
               {item.bio}
             </Text>
           ) : null}
-        </View>
+        </TouchableOpacity>
       );
     }
 
@@ -358,9 +364,9 @@ export function ExploreScreen() {
 
       {!hasQuery ? (
         <View style={styles.body}>
-          <Text style={styles.heading}>Discovery is on its way</Text>
+          <Text style={styles.heading}>Search MelodyNet</Text>
           <Text style={styles.muted}>
-            Newest, Trending and Recommended feeds, plus search across posts, songs and artists.
+            Find posts, people, songs and artists. Feeds are on the Home tab.
           </Text>
         </View>
       ) : loading ? (

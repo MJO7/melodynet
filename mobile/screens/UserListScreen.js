@@ -64,7 +64,7 @@ export function UserListScreen({ username, kind = 'followers', onBack, onPressUs
       ) : (
         <FlatList
           data={users}
-          keyExtractor={(u) => String(u.id)}
+          keyExtractor={(u) => u.username}
           contentContainerStyle={styles.list}
           renderItem={({ item }) => (
             <Pressable

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, FlatList, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, FlatList, Pressable, ScrollView, ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PostCard from '../components/PostCard';
 import { SignInButton } from '../components/SignInButton';
@@ -110,7 +110,12 @@ export function HomeScreen({ signedIn = false, onSignIn, onPressAuthor = null })
         {signedIn ? null : <SignInButton onPress={onSignIn} />}
       </View>
 
-      <View style={styles.tabs}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabsScroll}
+        contentContainerStyle={styles.tabs}
+      >
         {FEED_TABS.map((t) => (
           <Pressable
             key={t.sort}
@@ -124,7 +129,7 @@ export function HomeScreen({ signedIn = false, onSignIn, onPressAuthor = null })
             <Text style={[styles.tabText, feedTab === t && styles.tabTextActive]}>{t.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       <FlatList
         data={needsSignIn ? [] : posts}
@@ -157,7 +162,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   logo: { color: colors.text, fontSize: 22, fontWeight: '800' },
-  tabs: { flexDirection: 'row', paddingHorizontal: spacing.lg, marginBottom: spacing.md },
+  tabsScroll: { flexGrow: 0, flexShrink: 0, marginBottom: spacing.md },
+  tabs: { flexDirection: 'row', paddingHorizontal: spacing.lg },
   tab: {
     paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999,
     marginRight: spacing.sm, borderWidth: 1, borderColor: colors.border,
