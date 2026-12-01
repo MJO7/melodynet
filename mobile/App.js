@@ -10,7 +10,7 @@ import { ProfileScreen } from './screens/ProfileScreen';
 import { UserListScreen } from './screens/UserListScreen';
 import { SongScreen } from './screens/SongScreen';
 import { ArtistScreen } from './screens/ArtistScreen';
-import { getSession, saveSession, clearSession, loadSession } from './lib/session';
+import { getSession, saveSession, clearSession, loadSession, onSessionExpired } from './lib/session';
 import { colors, spacing } from './theme';
 
 // Bottom navigation.
@@ -29,6 +29,8 @@ export default function App() {
   // Song and artist pages stack on top of whatever is showing, so back returns to it
   // (including song -> artist -> song).
   const [detail, setDetail] = useState([]);
+  // Shown when the saved sign-in stops working while the app is open.
+  const [notice, setNotice] = useState('');
   const [showAuth, setShowAuth] = useState(false);
   // Set when viewing someone else's profile; their screen covers the tab bar.
   const [viewedUsername, setViewedUsername] = useState(null);
@@ -47,6 +49,15 @@ export default function App() {
     };
   }, []);
 
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setSession(null);
+        setNotice('Your session expired. Please sign in again.');
+      }),
+    []
+  );
+
   const signedIn = Boolean(session);
 
   const openSong = (id) => setDetail((stack) => [...stack, { kind: 'song', id: String(id) }]);
@@ -56,6 +67,7 @@ export default function App() {
   function handleLogin(next) {
     saveSession(next);
     setSession(next);
+    setNotice('');
     setShowAuth(false);
   }
 
@@ -210,6 +222,23 @@ export default function App() {
           )}
         </View>
 
+        {notice ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeText}>{notice}</Text>
+            <Pressable onPress={() => setShowAuth(true)} accessibilityRole="button">
+              <Text style={styles.noticeAction}>Sign in</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setNotice('')}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss"
+            >
+              <Text style={styles.noticeClose}>✕</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <SafeAreaView edges={['bottom']} style={styles.bar}>
           <View style={styles.barRow}>
             {TABS.map((t) => (
@@ -229,6 +258,18 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { flex: 1 },
   hidden: { display: 'none' },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.accentSoft,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  noticeText: { flex: 1, color: colors.text, fontSize: 13 },
+  noticeAction: { color: colors.accent, fontWeight: '700', fontSize: 13, marginLeft: spacing.md },
+  noticeClose: { color: colors.muted, fontSize: 14, marginLeft: spacing.md },
   placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   placeholderText: { color: colors.muted, fontSize: 16 },
   bar: { backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border },
