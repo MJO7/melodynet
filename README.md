@@ -14,6 +14,7 @@ Features:
 - Explore feed: Newest, Trending, Following and For You (personalised by genre, follows, reactions)
 - Search across posts, users, songs and artists, with filters and paging
 - Song and artist pages, with a ✓ badge on verified artists
+- Concerts tab: upcoming shows near you, sorted by distance, with ticket links
 
 This README covers two ways to run the app:
 
@@ -32,6 +33,16 @@ This README covers two ways to run the app:
 | PostgreSQL 14+ — **only for Option B below** | `psql --version` |
 
 All commands assume you start in the repository root:
+
+> **Windows PowerShell note.** If `npm` or `npx` fails with *"running scripts is
+> disabled on this system"*, use the `.cmd` versions instead — `npm.cmd` and
+> `npx.cmd` — or allow local scripts once:
+>
+> ```powershell
+> Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+> ```
+>
+> The commands below use `npm` / `npx`; on macOS and Linux no change is needed.
 
 ```
 melodynet/
@@ -234,13 +245,19 @@ need to be on the same Wi-Fi, and the app must be told the computer's address.
    npx expo start
    ```
 
-3. Install **Expo Go** from the App Store, open it, and **sign in with a free Expo account**.
-   Expo Go requires an account to open projects in SDK 58.
+3. Sign in to the Expo CLI once, in a second terminal. Expo Go will not open an SDK 58
+   project until an account is signed in:
 
-4. Scan the QR code Metro prints, or open `exp://192.168.1.20:8081` in Safari and choose
+   ```powershell
+   & "C:\Program Files\nodejs\npx.cmd" expo login     # Windows; macOS/Linux: npx expo login
+   ```
+
+4. Install **Expo Go** from the App Store, open it, and sign in with the same free Expo account.
+
+5. Scan the QR code Metro prints, or open `exp://192.168.1.20:8081` in Safari and choose
    "Open in Expo Go".
 
-5. If the phone cannot connect, allow the ports through the firewall:
+6. If the phone cannot connect, allow the ports through the firewall:
 
    ```powershell
    # Administrator PowerShell
@@ -339,4 +356,5 @@ There is no `npm test` script; `npm test` in `backend/` still prints the placeho
   tarball (not in Git) so the app can run without extra configuration.
 - Ports used by default: **3000** (API), **5433** (bundled database), **5432** (your own
   PostgreSQL), **8081** (Metro).
-- Not yet implemented: file uploads (images/audio are URLs), concert listings, and a map view.
+- Not yet implemented: file uploads (images/audio are pasted as URLs), live concert data
+  (the concerts tab uses built-in sample shows), and an interactive map.
