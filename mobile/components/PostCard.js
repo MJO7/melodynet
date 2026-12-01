@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, Pressable, Image, StyleSheet } from 'react-native';
 import { colors, spacing } from '../theme';
 
@@ -22,8 +22,12 @@ function timeAgo(iso) {
 }
 
 export default function PostCard({ post, token = null, currentUser = null }) {
-  // Local state only for now; this will become PUT/DELETE /posts/:id/reaction.
-  const [myReaction, setMyReaction] = useState(post.my_reaction);
+  // Reaction counts come from the server; the local copy only exists so a tap can
+  // apply optimistically and roll back if the request fails.
+  const [reactions, setReactions] = useState(post.reactions || {});
+  const [myReaction, setMyReaction] = useState(post.my_reaction ?? null);
+  const [reacting, setReacting] = useState(false);
+  const [reactError, setReactError] = useState('');
   const [playing, setPlaying] = useState(false);   // UI only, no real audio yet
 
   const [openComments, setOpenComments] = useState(false);
@@ -105,12 +109,70 @@ export default function PostCard({ post, token = null, currentUser = null }) {
     }
   };
 
-  const countFor = (type) => {
-    const base = (post.reactions[type] || 0) - (post.my_reaction === type ? 1 : 0);
-    return base + (myReaction === type ? 1 : 0);
-  };
+  // Keep in step with the feed: if the parent refetches and the counts change,
+  // adopt them (unless a tap is mid-flight, to avoid clobbering the optimistic UI).
+  const reactionsKey = JSON.stringify(post.reactions || {});
+  useEffect(() => {
+    if (reacting) return;
+    setReactions(post.reactions || {});
+    setMyReaction(post.my_reaction ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [post.id, post.my_reaction, reactionsKey]);
 
-  const onReact = (type) => setMyReaction((cur) => (cur === type ? null : type));
+  const countFor = (type) => reactions[type] || 0;
+
+  const onReact = async (type) => {
+    if (reacting) return;
+    if (!token) {
+      setReactError('Sign in to react');
+      return;
+    }
+
+    const previous = { reactions, myReaction };
+    const next = myReaction === type ? null : type;   // tapping your own reaction removes it
+
+    // Optimistic update: adjust the old and new counters locally.
+    const optimistic = { ...reactions };
+    if (myReaction) optimistic[myReaction] = Math.max(0, (optimistic[myReaction] || 0) - 1);
+    if (next) optimistic[next] = (optimistic[next] || 0) + 1;
+    setMyReaction(next);
+    setReactions(optimistic);
+    setReacting(true);
+    setReactError('');
+
+    try {
+      const res = await fetch(`${API_BASE}/posts/${post.id}/reaction`, {
+        method: next ? 'PUT' : 'DELETE',
+        headers: {
+          ...(next ? { 'Content-Type': 'application/json' } : {}),
+          ...authHeaders,
+        },
+        body: next ? JSON.stringify({ type: next }) : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setReactions(previous.reactions);
+        setMyReaction(previous.myReaction);
+        setReactError(
+          res.status === 401
+            ? 'Your session expired — sign in again'
+            : data.error || 'Could not update reaction'
+        );
+        return;
+      }
+
+      // Trust the server's counts over our arithmetic.
+      setReactions(data.reactions || {});
+      setMyReaction(data.my_reaction ?? null);
+    } catch {
+      setReactions(previous.reactions);
+      setMyReaction(previous.myReaction);
+      setReactError('Network error updating reaction');
+    } finally {
+      setReacting(false);
+    }
+  };
 
   const { author } = post;
   return (
@@ -163,7 +225,8 @@ export default function PostCard({ post, token = null, currentUser = null }) {
             <Pressable
               key={r.type}
               onPress={() => onReact(r.type)}
-              style={[styles.pill, active && styles.pillActive]}
+              disabled={reacting}
+              style={[styles.pill, active && styles.pillActive, reacting && styles.pillBusy]}
               accessibilityLabel={r.name}
             >
               <Text style={styles.pillText}>{r.label} {countFor(r.type)}</Text>
@@ -175,6 +238,8 @@ export default function PostCard({ post, token = null, currentUser = null }) {
           <Text style={styles.muted}>💬 {commentCount}</Text>
         </Pressable>
       </View>
+
+      {reactError ? <Text style={styles.reactError}>{reactError}</Text> : null}
 
       {openComments ? (
         <View style={styles.comments}>
@@ -258,7 +323,9 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.border, marginRight: spacing.sm,
   },
   pillActive: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  pillBusy: { opacity: 0.6 },
   pillText: { color: colors.text, fontSize: 13 },
+  reactError: { color: '#FF6B6B', fontSize: 12, marginTop: spacing.sm },
   comments: {
     marginTop: spacing.md, paddingTop: spacing.md,
     borderTopWidth: 1, borderTopColor: colors.border,
