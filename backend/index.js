@@ -1,6 +1,7 @@
 require('dotenv').config();              // fill process.env from .env (must be first)
 const express = require('express');
 const pool = require('./db');
+const { rejectNul } = require('./middleware/rejectNul');
 
 if (!process.env.JWT_SECRET) {
   console.error('JWT_SECRET is not set; check backend/.env');
@@ -26,6 +27,8 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
+
+app.use(rejectNul);                      // NUL characters would crash the database driver
 
 app.get('/health', async (req, res) => { // GET /health -> checks the database too
   try {
@@ -53,6 +56,9 @@ app.use((req, res) => {                  // anything unmatched -> 404
 app.use((err, req, res, next) => {       // last-resort error handler
   if (err.status >= 400 && err.status < 500) {   // e.g. malformed JSON body
     return res.status(err.status).json({ error: err.type === 'entity.parse.failed' ? 'invalid JSON' : err.message });
+  }
+  if (err.code === '22021') {            // PostgreSQL: invalid text encoding (e.g. NUL) that slipped past
+    return res.status(400).json({ error: 'invalid characters in request' });
   }
   console.error(err);
   res.status(500).json({ error: 'internal server error' });

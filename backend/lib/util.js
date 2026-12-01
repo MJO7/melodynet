@@ -9,4 +9,15 @@ function parsePaging(query) {
   return { limit, before: parseId(query.before), after: parseId(query.after) };
 }
 
-module.exports = { parseId, parsePaging };
+// True for an absolute http(s) URL up to `max` chars; rejects javascript:, data:, etc.
+function isHttpUrl(value, max = 500) {
+  if (typeof value !== 'string' || value.length > max) return false;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { parseId, parsePaging, isHttpUrl };

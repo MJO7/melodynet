@@ -34,7 +34,9 @@ export function ProfileScreen({
   onBack = null,
   onPressAuthor = null,
   onOpenList = null,
+  onLogout = null,
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const session = getSession();
   const token = session?.token ?? null;
   const ownUsername = session?.user?.username ?? null;
@@ -227,11 +229,31 @@ export function ProfileScreen({
                 </Text>
               </View>
               {isOwnProfile ? (
-                <Pressable style={styles.moreButton}>
+                <Pressable
+                  style={styles.moreButton}
+                  onPress={() => setMenuOpen((open) => !open)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Profile options"
+                >
                   <Text style={styles.more}>•••</Text>
                 </Pressable>
               ) : null}
             </View>
+
+            {isOwnProfile && menuOpen ? (
+              <View style={styles.menu}>
+                <Pressable
+                  onPress={() => {
+                    setMenuOpen(false);
+                    onLogout?.();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Log out"
+                >
+                  <Text style={styles.menuItem}>Log out</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             <View style={styles.profile}>
               {profile.avatar_url ? (
@@ -329,6 +351,16 @@ const styles = StyleSheet.create({
   back: { paddingRight: spacing.sm, paddingVertical: 4 },
   backText: { color: colors.text, fontSize: 30, lineHeight: 32, fontWeight: '600' },
   moreButton: { padding: 8 },
+  menu: {
+    alignSelf: 'flex-end',
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+  },
+  menuItem: { color: colors.text, fontSize: 15, fontWeight: '600', paddingVertical: 10, paddingHorizontal: 18 },
   more: { color: colors.text, fontSize: 20, fontWeight: '800' },
 
   followButton: {

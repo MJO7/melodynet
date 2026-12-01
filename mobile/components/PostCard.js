@@ -28,6 +28,7 @@ export default function PostCard({ post, token = null, currentUser = null, onPre
   const [myReaction, setMyReaction] = useState(post.my_reaction ?? null);
   const [reacting, setReacting] = useState(false);
   const [reactError, setReactError] = useState('');
+  const [imageFailed, setImageFailed] = useState(false);   // hide images that cannot load
   const [playing, setPlaying] = useState(false);   // UI only, no real audio yet
 
   const [openComments, setOpenComments] = useState(false);
@@ -202,8 +203,13 @@ export default function PostCard({ post, token = null, currentUser = null, onPre
 
       {post.body ? <Text style={styles.body}>{post.body}</Text> : null}
 
-      {post.image_url ? (
-        <Image source={toSource(post.image_url)} style={styles.image} resizeMode="cover" />
+      {post.image_url && !imageFailed ? (
+        <Image
+          source={toSource(post.image_url)}
+          style={styles.image}
+          resizeMode="cover"
+          onError={() => setImageFailed(true)}
+        />
       ) : null}
 
       {post.audio_url || post.song ? (
@@ -295,6 +301,8 @@ export default function PostCard({ post, token = null, currentUser = null, onPre
               placeholderTextColor={colors.muted}
               maxLength={1000}
               style={styles.commentInput}
+              onSubmitEditing={addComment}
+              returnKeyType="send"
             />
             <Pressable onPress={addComment} style={styles.commentBtn}>
               <Text style={styles.commentBtnText}>Post</Text>

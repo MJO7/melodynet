@@ -8,7 +8,7 @@ import { AuthScreen } from './screens/AuthScreen';
 import { PostScreen } from './screens/PostScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { UserListScreen } from './screens/UserListScreen';
-import { getSession, saveSession } from './lib/session';
+import { getSession, saveSession, clearSession } from './lib/session';
 import { colors, spacing } from './theme';
 
 // Bottom navigation.
@@ -34,6 +34,14 @@ export default function App() {
     saveSession(next);
     setSession(next);
     setShowAuth(false);
+  }
+
+  function handleLogout() {
+    clearSession();
+    setSession(null);
+    setViewedUsername(null);
+    setViewedList(null);
+    setTab('home');
   }
 
   function openProfile(username) {
@@ -113,9 +121,10 @@ export default function App() {
               onSignIn={() => setShowAuth(true)}
               onPressAuthor={openProfile}
               onOpenList={openList}
+              onLogout={handleLogout}
             />
           ) : tab === 'explore' ? (
-            <ExploreScreen />
+            <ExploreScreen onPressUser={openProfile} />
           ) : tab === 'post' ? (
             <PostScreen
               signedIn={signedIn}
