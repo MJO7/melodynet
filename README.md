@@ -14,6 +14,7 @@ Features:
 - Explore feed: Newest, Trending, Following and For You (personalised by genre, follows, reactions)
 - Search across posts, users, songs and artists, with filters and paging
 - Song and artist pages, with a ✓ badge on verified artists
+- Concerts tab: upcoming shows near you, sorted by distance, with ticket links
 
 This README covers two ways to run the app:
 
@@ -355,4 +356,5 @@ There is no `npm test` script; `npm test` in `backend/` still prints the placeho
   tarball (not in Git) so the app can run without extra configuration.
 - Ports used by default: **3000** (API), **5433** (bundled database), **5432** (your own
   PostgreSQL), **8081** (Metro).
-- Not yet implemented: file uploads (images/audio are URLs), concert listings, and a map view.
+- Not yet implemented: file uploads (images/audio are pasted as URLs), live concert data
+  (the concerts tab uses built-in sample shows), and an interactive map.
