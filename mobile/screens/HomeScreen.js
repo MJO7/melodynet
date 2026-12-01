@@ -6,6 +6,7 @@ import { SignInButton } from '../components/SignInButton';
 import { request } from '../lib/api';
 import { getSession } from '../lib/session';
 import { toCardPost } from '../lib/cardPost';
+import { stopPlayback } from '../lib/audio';
 import { colors, spacing } from '../theme';
 
 const FEED_TABS = [
@@ -115,6 +116,7 @@ export function HomeScreen({ signedIn = false, onSignIn, onPressAuthor = null, o
             key={t.sort}
             onPress={() => {
               if (t === feedTab) return;
+              stopPlayback();
               setPosts([]);
               setFeedTab(t);
             }}

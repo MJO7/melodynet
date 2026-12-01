@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, Pressable, Image, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, Image, ActivityIndicator, StyleSheet } from 'react-native';
 import { reportUnauthorized } from '../lib/api';
+import { usePlayback, togglePlay, formatTime } from '../lib/audio';
 import { colors, spacing } from '../theme';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
@@ -36,7 +37,11 @@ export default function PostCard({
   const [reacting, setReacting] = useState(false);
   const [reactError, setReactError] = useState('');
   const [imageFailed, setImageFailed] = useState(false);   // hide images that cannot load
-  const [playing, setPlaying] = useState(false);   // UI only, no real audio yet
+  const playback = usePlayback(post.audio_url);
+  const playing = playback.status === 'playing';
+  const loadingAudio = playback.status === 'loading';
+  const audioActive = playback.status !== 'idle';
+  const progress = playback.duration > 0 ? Math.min(playback.position / playback.duration, 1) : 0;
 
   const [openComments, setOpenComments] = useState(false);
   const [comments, setComments] = useState(post.comments || []);
@@ -223,16 +228,24 @@ export default function PostCard({
       ) : null}
 
       {post.audio_url || post.song ? (
+        <>
         <Pressable
           style={styles.audio}
-          onPress={() => post.audio_url && setPlaying((p) => !p)}
+          onPress={() => post.audio_url && togglePlay(post.audio_url)}
+          accessibilityRole="button"
           accessibilityLabel={playing ? 'Pause clip' : 'Play clip'}
         >
           {post.song?.cover_url ? (
             <View style={styles.coverWrap}>
               <Image source={toSource(post.song.cover_url)} style={styles.cover} />
-              {post.audio_url ? <Text style={styles.coverPlay}>{playing ? '❚❚' : '▶'}</Text> : null}
+              {loadingAudio ? (
+                <ActivityIndicator color="#fff" />
+              ) : post.audio_url ? (
+                <Text style={styles.coverPlay}>{playing ? '❚❚' : '▶'}</Text>
+              ) : null}
             </View>
+          ) : loadingAudio ? (
+            <View style={styles.play}><ActivityIndicator color={colors.text} size="small" /></View>
           ) : (
             <Text style={styles.play}>{post.audio_url ? (playing ? '❚❚' : '▶') : '♪'}</Text>
           )}
@@ -254,7 +267,19 @@ export default function PostCard({
                 : `by ${author.display_name}`}
             </Text>
           </Pressable>
+          {audioActive && playback.status !== 'error' ? (
+            <Text style={styles.time}>{formatTime(playback.position)}</Text>
+          ) : null}
+          {audioActive ? (
+            <View style={styles.progressTrack} pointerEvents="none">
+              <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+            </View>
+          ) : null}
         </Pressable>
+        {playback.status === 'error' ? (
+          <Text style={styles.audioError}>Couldn't play this clip. Tap to try again.</Text>
+        ) : null}
+        </>
       ) : null}
 
       <View style={styles.actions}>
@@ -355,8 +380,15 @@ const styles = StyleSheet.create({
   audio: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: colors.accentSoft,
     borderRadius: 12, padding: spacing.md, marginBottom: spacing.md,
+    overflow: 'hidden',
   },
-  play: { color: colors.text, fontSize: 18, width: 32 },
+  play: { color: colors.text, fontSize: 18, width: 32, alignItems: 'center' },
+  time: { color: colors.muted, fontSize: 12, marginLeft: spacing.sm, fontVariant: ['tabular-nums'] },
+  progressTrack: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  progressFill: { height: 3, backgroundColor: colors.accent },
+  audioError: { color: '#e11d48', fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.md },
   songTitle: { color: colors.text, fontWeight: '600', fontSize: 14 },
   actions: { flexDirection: 'row', alignItems: 'center' },
   pill: {
