@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, Pressable, Image, StyleSheet } from 'react-native';
+import { reportUnauthorized } from '../lib/api';
 import { colors, spacing } from '../theme';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
@@ -85,6 +86,7 @@ export default function PostCard({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 401) reportUnauthorized(token);
         setCommentError(data.error || 'Could not post comment');
         return;
       }
@@ -105,6 +107,7 @@ export default function PostCard({
         headers: authHeaders,
       });
       if (!res.ok) {
+        if (res.status === 401) reportUnauthorized(token);
         const data = await res.json().catch(() => ({}));
         setCommentError(data.error || 'Could not delete comment');
         return;
@@ -159,6 +162,7 @@ export default function PostCard({
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        if (res.status === 401) reportUnauthorized(token);
         setReactions(previous.reactions);
         setMyReaction(previous.myReaction);
         setReactError(
