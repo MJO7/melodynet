@@ -25,12 +25,21 @@ function joinedLabel(iso) {
   return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
 
-// Your own profile, loaded from GET /users/:username and /users/:username/posts.
-// Signed out, it explains why there is nothing to show instead of inventing a user.
-export function ProfileScreen({ signedIn = false, onSignIn }) {
+// Loads a profile from GET /users/:username and /users/:username/posts.
+// `username` opens someone else's profile; without it, the signed-in user's own.
+export function ProfileScreen({
+  signedIn = false,
+  onSignIn,
+  username: viewedUsername = null,
+  onBack = null,
+  onPressAuthor = null,
+  onOpenList = null,
+}) {
   const session = getSession();
   const token = session?.token ?? null;
-  const username = session?.user?.username ?? null;
+  const ownUsername = session?.user?.username ?? null;
+  const username = viewedUsername || ownUsername;
+  const isOwnProfile = !viewedUsername || viewedUsername === ownUsername;
 
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -38,6 +47,9 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
   const [loading, setLoading] = useState(Boolean(username));
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [following, setFollowing] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [followError, setFollowError] = useState('');
 
   const load = useCallback(
     async ({ before = null, replace = true } = {}) => {
@@ -50,6 +62,7 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
           request(`/users/${username}/posts${qs}`, { token }),
         ]);
         setProfile(profileRes.user);
+        setFollowing(Boolean(profileRes.user.is_following));
         setPosts((prev) => (replace ? postsRes.posts : [...prev, ...postsRes.posts]));
         setNextBefore(postsRes.next_before ?? null);
       } catch (err) {
@@ -65,8 +78,46 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
   useEffect(() => {
     if (!username) return;
     setLoading(true);
+    setProfile(null);
+    setPosts([]);
+    setNextBefore(null);
+    setFollowError('');
     load();
   }, [username, load]);
+
+  // Follow/unfollow with an optimistic label and follower count; both roll back
+  // if the request fails. Signed out, the button opens the auth screen instead.
+  const toggleFollow = async () => {
+    if (isOwnProfile || followBusy) return;
+    if (!token) {
+      onSignIn?.();
+      return;
+    }
+
+    const next = !following;
+    const previous = { following, count: profile?.follower_count ?? 0 };
+
+    setFollowing(next);
+    setFollowError('');
+    setProfile((p) =>
+      p ? { ...p, follower_count: Math.max(0, (p.follower_count ?? 0) + (next ? 1 : -1)) } : p
+    );
+    setFollowBusy(true);
+
+    try {
+      await request(`/users/${username}/follow`, { method: next ? 'POST' : 'DELETE', token });
+    } catch (err) {
+      setFollowing(previous.following);
+      setProfile((p) => (p ? { ...p, follower_count: previous.count } : p));
+      setFollowError(
+        err.status === 401
+          ? 'Your session expired — sign in again'
+          : err.message || 'Could not update follow'
+      );
+    } finally {
+      setFollowBusy(false);
+    }
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -96,7 +147,14 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
         <View style={styles.header}>
-          <Text style={styles.title}>Profile</Text>
+          <View style={styles.headerLeft}>
+            {onBack ? (
+              <Pressable onPress={onBack} hitSlop={10} style={styles.back}>
+                <Text style={styles.backText}>‹</Text>
+              </Pressable>
+            ) : null}
+            <Text style={styles.title}>Profile</Text>
+          </View>
         </View>
         <View style={styles.centered}>
           <ActivityIndicator color={colors.accent} />
@@ -109,7 +167,14 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
         <View style={styles.header}>
-          <Text style={styles.title}>Profile</Text>
+          <View style={styles.headerLeft}>
+            {onBack ? (
+              <Pressable onPress={onBack} hitSlop={10} style={styles.back}>
+                <Text style={styles.backText}>‹</Text>
+              </Pressable>
+            ) : null}
+            <Text style={styles.title}>Profile</Text>
+          </View>
         </View>
         <View style={styles.centered}>
           <Text style={styles.error}>{error}</Text>
@@ -135,7 +200,12 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
         data={posts}
         keyExtractor={(p) => String(p.id)}
         renderItem={({ item }) => (
-          <PostCard post={item} token={token} currentUser={session?.user ?? null} />
+          <PostCard
+            post={item}
+            token={token}
+            currentUser={session?.user ?? null}
+            onPressAuthor={onPressAuthor}
+          />
         )}
         contentContainerStyle={styles.list}
         onEndReached={loadMore}
@@ -146,10 +216,21 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
         ListHeaderComponent={
           <>
             <View style={styles.header}>
-              <Text style={styles.title}>Profile</Text>
-              <Pressable style={styles.moreButton}>
-                <Text style={styles.more}>•••</Text>
-              </Pressable>
+              <View style={styles.headerLeft}>
+                {onBack ? (
+                  <Pressable onPress={onBack} hitSlop={10} style={styles.back}>
+                    <Text style={styles.backText}>‹</Text>
+                  </Pressable>
+                ) : null}
+                <Text style={styles.title}>
+                  {isOwnProfile ? 'Profile' : `@${profile.username}`}
+                </Text>
+              </View>
+              {isOwnProfile ? (
+                <Pressable style={styles.moreButton}>
+                  <Text style={styles.more}>•••</Text>
+                </Pressable>
+              ) : null}
             </View>
 
             <View style={styles.profile}>
@@ -169,13 +250,51 @@ export function ProfileScreen({ signedIn = false, onSignIn }) {
               <Text style={styles.joined}>Joined {joinedLabel(profile.created_at)}</Text>
 
               <View style={styles.stats}>
-                {stats.map(([value, label]) => (
-                  <View key={label} style={styles.stat}>
-                    <Text style={styles.statValue}>{value}</Text>
-                    <Text style={styles.statLabel}>{label}</Text>
-                  </View>
-                ))}
+                {stats.map(([value, label]) => {
+                  const kind =
+                    label === 'Followers' ? 'followers' : label === 'Following' ? 'following' : null;
+                  const body = (
+                    <>
+                      <Text style={styles.statValue}>{value}</Text>
+                      <Text style={styles.statLabel}>{label}</Text>
+                    </>
+                  );
+                  return kind ? (
+                    <Pressable
+                      key={label}
+                      style={styles.stat}
+                      onPress={() => onOpenList?.(kind)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${label.toLowerCase()}`}
+                    >
+                      {body}
+                    </Pressable>
+                  ) : (
+                    <View key={label} style={styles.stat}>
+                      {body}
+                    </View>
+                  );
+                })}
               </View>
+
+              {isOwnProfile ? null : (
+                <Pressable
+                  onPress={toggleFollow}
+                  disabled={followBusy}
+                  accessibilityRole="button"
+                  style={[
+                    styles.followButton,
+                    following && styles.followingButton,
+                    followBusy && styles.followBusy,
+                  ]}
+                >
+                  <Text style={[styles.followText, following && styles.followingText]}>
+                    {!token ? 'Sign in to follow' : following ? 'Following' : 'Follow'}
+                  </Text>
+                </Pressable>
+              )}
+
+              {followError ? <Text style={styles.error}>{followError}</Text> : null}
             </View>
 
             <View style={styles.postsHeader}>
@@ -206,8 +325,23 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   title: { color: colors.text, fontSize: 22, fontWeight: '800' },
+  headerLeft: { flexDirection: 'row', alignItems: 'center' },
+  back: { paddingRight: spacing.sm, paddingVertical: 4 },
+  backText: { color: colors.text, fontSize: 30, lineHeight: 32, fontWeight: '600' },
   moreButton: { padding: 8 },
   more: { color: colors.text, fontSize: 20, fontWeight: '800' },
+
+  followButton: {
+    width: '100%',
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+  },
+  followingButton: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
+  followBusy: { opacity: 0.6 },
+  followText: { color: '#fff', fontWeight: '800' },
+  followingText: { color: colors.text },
 
   centered: {
     flex: 1,

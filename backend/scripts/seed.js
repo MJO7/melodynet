@@ -5,6 +5,9 @@
 // with "seed_" and the artists listed below); everything else is left alone.
 // All seed users share the password "password123" (local development only).
 // Randomness is seeded, so every run produces the same data.
+//
+// Each user gets an avatar, a join date in the past year, and at least two posts.
+// The demo account is given a few follows so the Following feed has content.
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
@@ -72,11 +75,19 @@ async function main() {
 
     const hash = await bcrypt.hash('password123', 10);
     const userIds = [];
-    for (const [username, display, bio] of USERS) {
+    for (const [i, [username, display, bio]] of USERS.entries()) {
       const { rows } = await client.query(
-        `INSERT INTO users (username, email, password_hash, display_name, bio)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [username, `${username}@example.com`, hash, display, bio]
+        `INSERT INTO users (username, email, password_hash, display_name, bio, avatar_url, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, now() - make_interval(months => $7)) RETURNING id`,
+        [
+          username,
+          `${username}@example.com`,
+          hash,
+          display,
+          bio,
+          `https://picsum.photos/seed/${username}/200`,
+          i + 1,                       // spread join dates over the past year
+        ]
       );
       userIds.push(rows[0].id);
     }
@@ -117,6 +128,38 @@ async function main() {
         [pick(userIds), songId, pick(BODIES), hoursAgo]
       );
       postIds.push([p.rows[0].id, rand() < 0.15, genreOf.get(songId)]);
+    }
+
+    // Every seed user gets at least two posts, so no profile is empty.
+    for (const u of userIds) {
+      const { rows } = await client.query(
+        'SELECT count(*)::int AS n FROM posts WHERE author_id = $1',
+        [u]
+      );
+      for (let i = rows[0].n; i < 2; i++) {
+        const songId = pick(songIds);
+        const p = await client.query(
+          `INSERT INTO posts (author_id, song_id, body, created_at)
+           VALUES ($1, $2, $3, now() - make_interval(hours => $4)) RETURNING id`,
+          [u, songId, pick(BODIES), 1 + Math.floor(rand() * 120)]
+        );
+        postIds.push([p.rows[0].id, false, genreOf.get(songId)]);
+      }
+    }
+
+    // Give the demo account a few follows so the Following feed is not empty on a
+    // fresh sign-in. Idempotent, and only touches demo's outgoing follows.
+    const demo = await client.query("SELECT id FROM users WHERE username = 'demo'");
+    if (demo.rows[0]) {
+      for (const target of ['seed_ava', 'seed_priya', 'seed_noah']) {
+        const t = await client.query('SELECT id FROM users WHERE username = $1', [target]);
+        if (t.rows[0]) {
+          await client.query(
+            'INSERT INTO follows (follower_id, followee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+            [demo.rows[0].id, t.rows[0].id]
+          );
+        }
+      }
     }
 
     for (const [postId, isHit, genre] of postIds) {
