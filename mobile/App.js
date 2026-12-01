@@ -4,19 +4,27 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './screens/HomeScreen';
 import { ExploreScreen } from './screens/ExploreScreen';
+import { ConcertScreen } from './screens/ConcertScreen';
 import { AuthScreen } from './screens/AuthScreen';
 import { PostScreen } from './screens/PostScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { UserListScreen } from './screens/UserListScreen';
 import { SongScreen } from './screens/SongScreen';
 import { ArtistScreen } from './screens/ArtistScreen';
-import { getSession, saveSession, clearSession, loadSession, onSessionExpired } from './lib/session';
+import {
+  getSession,
+  saveSession,
+  clearSession,
+  loadSession,
+  onSessionExpired,
+} from './lib/session';
 import { colors, spacing } from './theme';
 
 // Bottom navigation.
 const TABS = [
   { key: 'home', label: 'Home', icon: '⌂' },
   { key: 'explore', label: 'Explore', icon: '⌕' },
+  { key: 'concerts', label: 'Concerts', icon: '♫' },
   { key: 'post', label: 'Post', icon: '＋' },
   { key: 'profile', label: 'Profile', icon: '☻' },
 ];
@@ -39,11 +47,13 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
+
     loadSession().then((restored) => {
       if (!alive) return;
       setSession(restored);
       setReady(true);
     });
+
     return () => {
       alive = false;
     };
@@ -60,8 +70,12 @@ export default function App() {
 
   const signedIn = Boolean(session);
 
-  const openSong = (id) => setDetail((stack) => [...stack, { kind: 'song', id: String(id) }]);
-  const openArtist = (id) => setDetail((stack) => [...stack, { kind: 'artist', id: String(id) }]);
+  const openSong = (id) =>
+    setDetail((stack) => [...stack, { kind: 'song', id: String(id) }]);
+
+  const openArtist = (id) =>
+    setDetail((stack) => [...stack, { kind: 'artist', id: String(id) }]);
+
   const closeDetail = () => setDetail((stack) => stack.slice(0, -1));
 
   function handleLogin(next) {
@@ -82,12 +96,15 @@ export default function App() {
 
   function openProfile(username) {
     if (!username) return;
+
     setDetail([]);
+
     if (session?.user?.username === username) {
       setViewedUsername(null);
       setTab('profile');
       return;
     }
+
     setViewedUsername(username);
   }
 
@@ -95,6 +112,7 @@ export default function App() {
   function openList(kind) {
     const name = viewedUsername || session?.user?.username;
     if (!name) return;
+
     setDetail([]);
     setViewedList({ username: name, kind });
   }
@@ -116,12 +134,16 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <AuthScreen onLogin={handleLogin} onCancel={() => setShowAuth(false)} />
+        <AuthScreen
+          onLogin={handleLogin}
+          onCancel={() => setShowAuth(false)}
+        />
       </SafeAreaProvider>
     );
   }
 
   const top = detail[detail.length - 1];
+
   const detailScreen = !top ? null : top.kind === 'song' ? (
     <SongScreen
       key={`song-${top.id}`}
@@ -186,9 +208,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
+
       {/* The page underneath stays mounted (just hidden) while a song or artist page is
           open, so Back returns to the same search results and feed position. */}
-      {detailScreen ? <View style={styles.root}>{detailScreen}</View> : null}
+      {detailScreen ? (
+        <View style={styles.root}>{detailScreen}</View>
+      ) : null}
+
       <View style={[styles.root, detailScreen ? styles.hidden : null]}>
         <View style={styles.content}>
           {tab === 'home' ? (
@@ -208,7 +234,13 @@ export default function App() {
               onPressSong={openSong}
             />
           ) : tab === 'explore' ? (
-            <ExploreScreen onPressUser={openProfile} onPressSong={openSong} onPressArtist={openArtist} />
+            <ExploreScreen
+              onPressUser={openProfile}
+              onPressSong={openSong}
+              onPressArtist={openArtist}
+            />
+          ) : tab === 'concerts' ? (
+            <ConcertScreen />
           ) : tab === 'post' ? (
             <PostScreen
               signedIn={signedIn}
@@ -225,9 +257,14 @@ export default function App() {
         {notice ? (
           <View style={styles.notice}>
             <Text style={styles.noticeText}>{notice}</Text>
-            <Pressable onPress={() => setShowAuth(true)} accessibilityRole="button">
+
+            <Pressable
+              onPress={() => setShowAuth(true)}
+              accessibilityRole="button"
+            >
               <Text style={styles.noticeAction}>Sign in</Text>
             </Pressable>
+
             <Pressable
               onPress={() => setNotice('')}
               hitSlop={10}
@@ -242,9 +279,28 @@ export default function App() {
         <SafeAreaView edges={['bottom']} style={styles.bar}>
           <View style={styles.barRow}>
             {TABS.map((t) => (
-              <Pressable key={t.key} style={styles.barItem} onPress={() => setTab(t.key)}>
-                <Text style={[styles.barIcon, tab === t.key && styles.barActive]}>{t.icon}</Text>
-                <Text style={[styles.barLabel, tab === t.key && styles.barActive]}>{t.label}</Text>
+              <Pressable
+                key={t.key}
+                style={styles.barItem}
+                onPress={() => setTab(t.key)}
+              >
+                <Text
+                  style={[
+                    styles.barIcon,
+                    tab === t.key && styles.barActive,
+                  ]}
+                >
+                  {t.icon}
+                </Text>
+
+                <Text
+                  style={[
+                    styles.barLabel,
+                    tab === t.key && styles.barActive,
+                  ]}
+                >
+                  {t.label}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -255,9 +311,16 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  content: { flex: 1 },
-  hidden: { display: 'none' },
+  root: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  content: {
+    flex: 1,
+  },
+  hidden: {
+    display: 'none',
+  },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -267,15 +330,54 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
   },
-  noticeText: { flex: 1, color: colors.text, fontSize: 13 },
-  noticeAction: { color: colors.accent, fontWeight: '700', fontSize: 13, marginLeft: spacing.md },
-  noticeClose: { color: colors.muted, fontSize: 14, marginLeft: spacing.md },
-  placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  placeholderText: { color: colors.muted, fontSize: 16 },
-  bar: { backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border },
-  barRow: { flexDirection: 'row', paddingVertical: spacing.sm },
-  barItem: { flex: 1, alignItems: 'center' },
-  barIcon: { color: colors.muted, fontSize: 20 },
-  barLabel: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  barActive: { color: colors.accent },
+  noticeText: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 13,
+  },
+  noticeAction: {
+    color: colors.accent,
+    fontWeight: '700',
+    fontSize: 13,
+    marginLeft: spacing.md,
+  },
+  noticeClose: {
+    color: colors.muted,
+    fontSize: 14,
+    marginLeft: spacing.md,
+  },
+  placeholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  placeholderText: {
+    color: colors.muted,
+    fontSize: 16,
+  },
+  bar: {
+    backgroundColor: colors.card,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  barRow: {
+    flexDirection: 'row',
+    paddingVertical: spacing.sm,
+  },
+  barItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  barIcon: {
+    color: colors.muted,
+    fontSize: 20,
+  },
+  barLabel: {
+    color: colors.muted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  barActive: {
+    color: colors.accent,
+  },
 });
