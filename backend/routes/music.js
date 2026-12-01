@@ -13,6 +13,7 @@ const VERIFIED_POST_THRESHOLD = 10;
 
 const SONG_SELECT = `
   SELECT s.id, s.title, s.album, s.duration_seconds, s.cover_url, s.created_at,
+         s.preview_url, s.audio_credit,
          json_build_object('id', a.id::text, 'name', a.name, 'bio', a.bio,
                            'image_url', a.image_url,
                            'is_verified',
