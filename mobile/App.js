@@ -54,7 +54,11 @@ export default function App() {
           ) : tab === 'explore' ? (
             <ExploreScreen />
           ) : tab === 'post' ? (
-            <PostScreen signedIn={signedIn} onSignIn={() => setShowAuth(true)} />
+            <PostScreen
+              signedIn={signedIn}
+              onSignIn={() => setShowAuth(true)}
+              onPosted={() => setTab('home')}
+            />
           ) : (
             <View style={styles.placeholder}>
               <Text style={styles.placeholderText}>Coming soon</Text>
