@@ -23,7 +23,7 @@ const FILTERS = [
 ];
 
 // Seatgeek API
-const CLIENT_ID = 'NTY0NzI4MzV8MTc5NjE2MjIyMS43NDMyNjk';
+import { SEATGEEK_CLIENT_ID } from '../config';
 
 const parse = (d) => new Date(`${d}T12:00:00`);
 const fmtDate = (d) =>
@@ -73,7 +73,7 @@ function mapEvent(ev) {
 }
 
 async function fetchConcerts({ origin, query, filter, signal }) {
-  const cleanClientId = String(CLIENT_ID || '').trim();
+  const cleanClientId = String(SEATGEEK_CLIENT_ID || '').trim();
   if (!cleanClientId) {
     throw new Error('Set EXPO_PUBLIC_SEATGEEK_CLIENT_ID to fetch SeatGeek concerts.');
   }
