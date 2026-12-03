@@ -10,7 +10,19 @@
 // The demo account is given a few follows so the Following feed has content.
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
+const fs = require('fs');
+const path = require('path');
 const pool = require('../db');
+
+// Audio clips built by tools/audio/build.py, looked up by artist and song title.
+const CLIPS = (() => {
+  try {
+    const credits = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/audio/credits.json'), 'utf8'));
+    return new Map(Object.values(credits).map((c) => [`${c.song_artist}|${c.song}`, c]));
+  } catch {
+    return new Map();   // clips not built; songs are created without audio
+  }
+})();
 
 let state = 42;
 function rand() {                       // small deterministic PRNG (mulberry32)
@@ -98,8 +110,13 @@ async function main() {
       const a = await client.query('INSERT INTO artists (name, bio) VALUES ($1, $2) RETURNING id', [name, bio]);
       for (const title of titles) {
         const s = await client.query(
-          'INSERT INTO songs (artist_id, title, genre, duration_seconds) VALUES ($1, $2, $3, $4) RETURNING id',
-          [a.rows[0].id, title, genre, 150 + Math.floor(rand() * 120)]
+          `INSERT INTO songs (artist_id, title, genre, duration_seconds, preview_url, audio_credit)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [
+            a.rows[0].id, title, genre, 150 + Math.floor(rand() * 120),
+            CLIPS.get(`${name}|${title}`)?.url ?? null,
+            CLIPS.get(`${name}|${title}`)?.credit ?? null,
+          ]
         );
         songIds.push(s.rows[0].id);
         genreOf.set(s.rows[0].id, genre);
@@ -120,8 +137,7 @@ async function main() {
     const postIds = [];
     const ages = Array.from({ length: 80 }, () => Math.floor(rand() * 240)).sort((a, b) => b - a);
     for (const hoursAgo of ages) {
-      const withSong = rand() < 0.8;
-      const songId = withSong ? pick(songIds) : null;
+      const songId = pick(songIds);   // every sample post has a song, so every one can play
       const p = await client.query(
         `INSERT INTO posts (author_id, song_id, body, created_at)
          VALUES ($1, $2, $3, now() - make_interval(hours => $4)) RETURNING id`,

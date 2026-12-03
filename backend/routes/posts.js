@@ -8,14 +8,19 @@ const router = express.Router();
 // Shared SELECT for the post shape returned everywhere. $1 = viewer id (or null).
 // The song/artist joins are LEFT JOINs so posts without a song keep working unchanged;
 // `song` is null in that case instead of an object full of nulls.
+// `audio_url` is the post's own audio link if it has one, otherwise its song's clip,
+// so every post that uses a song can play. Clips are paths like /media/audio/x.m4a;
+// the app prefixes its server address.
 const POST_SELECT = `
-  SELECT p.id, p.song_id, p.body, p.image_url, p.audio_url, p.created_at,
+  SELECT p.id, p.song_id, p.body, p.image_url,
+         COALESCE(p.audio_url, s.preview_url) AS audio_url, p.created_at,
          json_build_object('username', u.username, 'display_name', u.display_name,
                            'avatar_url', u.avatar_url) AS author,
          CASE WHEN p.song_id IS NULL THEN NULL ELSE
            json_build_object('id', s.id::text, 'title', s.title, 'album', s.album,
                              'cover_url', s.cover_url,
                              'duration_seconds', s.duration_seconds,
+                             'preview_url', s.preview_url, 'audio_credit', s.audio_credit,
                              'artist', json_build_object('id', a.id::text, 'name', a.name,
                                                          'bio', a.bio, 'image_url', a.image_url))
          END AS song,

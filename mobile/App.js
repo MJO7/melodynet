@@ -18,6 +18,7 @@ import {
   loadSession,
   onSessionExpired,
 } from './lib/session';
+import { stopPlayback } from './lib/audio';
 import { colors, spacing } from './theme';
 
 // Bottom navigation.
@@ -69,6 +70,11 @@ export default function App() {
   );
 
   const signedIn = Boolean(session);
+
+  // A clip should not keep playing after you move to another tab, page or screen.
+  useEffect(() => {
+    stopPlayback();
+  }, [tab, detail.length, viewedUsername, viewedList, showAuth]);
 
   const openSong = (id) =>
     setDetail((stack) => [...stack, { kind: 'song', id: String(id) }]);

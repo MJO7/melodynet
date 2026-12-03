@@ -1,4 +1,5 @@
 require('dotenv').config();              // fill process.env from .env (must be first)
+const path = require('path');
 const express = require('express');
 const pool = require('./db');
 const { rejectNul } = require('./middleware/rejectNul');
@@ -29,6 +30,10 @@ app.use((req, res, next) => {
 });
 
 app.use(rejectNul);                      // NUL characters would crash the database driver
+
+// Audio clips: backend/public/audio/*.m4a at /media/audio/*.m4a. Express answers range
+// requests, which iOS needs to stream and seek.
+app.use('/media', express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1d' }));
 
 app.get('/health', async (req, res) => { // GET /health -> checks the database too
   try {

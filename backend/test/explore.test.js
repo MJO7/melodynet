@@ -50,7 +50,7 @@ if (!canRun) {
     db = new Client({ connectionString: url.toString() });
     await db.connect();
     await db.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE; CREATE SCHEMA ${SCHEMA}`);
-    for (const file of ['001_init.sql', '002_reaction_levels.sql', '003_song_genres.sql']) {
+    for (const file of ['001_init.sql', '002_reaction_levels.sql', '003_song_genres.sql', '004_song_audio.sql']) {
       await db.query(fs.readFileSync(path.join(REPO_ROOT, 'db/migrations', file), 'utf8'));
     }
 
