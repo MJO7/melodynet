@@ -3,5 +3,9 @@ node_modules/
 .DS_Store
 *.log
 
+# Local database data directory (created by the bundled PostgreSQL setup).
+.pgdata/
+backend/.pgdata/
+
 # User-uploaded images (served at /media/uploads); keep the directory out of Git.
 backend/public/uploads/
