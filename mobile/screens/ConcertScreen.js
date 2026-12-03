@@ -1,20 +1,19 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
-  View, Text, TextInput, Pressable, FlatList, StyleSheet, Linking, Alert, Platform,
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  FlatList,
+  StyleSheet,
+  Linking,
+  Alert,
+  Platform,
+  ActivityIndicator,
 } from 'react-native';
 import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing } from '../theme';
-
-/* Demo data. Replace with your API. `popularity` = fans interested/attending,
-   `url` = the official concert or venue page. */
-const CONCERTS = [
-  { id: '1', artist: 'The Weeknd', venue: 'Kia Forum', city: 'Inglewood, CA', date: '2026-12-12', lat: 33.9583, lng: -118.3417, popularity: 48200, url: 'https://www.fabulousforum.com' },
-  { id: '2', artist: 'Billie Eilish', venue: 'Crypto.com Arena', city: 'Los Angeles, CA', date: '2026-12-15', lat: 34.043, lng: -118.2673, popularity: 61500, url: 'https://www.cryptoarena.com' },
-  { id: '3', artist: 'Tyler, The Creator', venue: 'Hollywood Bowl', city: 'Los Angeles, CA', date: '2026-12-19', lat: 34.1122, lng: -118.3391, popularity: 39800, url: 'https://www.hollywoodbowl.com' },
-  { id: '4', artist: 'Sabrina Carpenter', venue: 'Kia Forum', city: 'Inglewood, CA', date: '2026-12-22', lat: 33.9583, lng: -118.3417, popularity: 55100, url: 'https://www.fabulousforum.com' },
-  { id: '5', artist: 'Local Natives', venue: 'The Wiltern', city: 'Los Angeles, CA', date: '2026-12-05', lat: 34.0617, lng: -118.3089, popularity: 8700, url: 'https://www.wiltern.com' },
-];
 
 const DEFAULT_CENTER = { latitude: 34.0522, longitude: -118.2437 }; // Los Angeles
 const FILTERS = [
@@ -23,19 +22,111 @@ const FILTERS = [
   { key: 'popular', label: 'Popular' },
 ];
 
+// Seatgeek API
+import { SEATGEEK_CLIENT_ID } from '../config';
+
 const parse = (d) => new Date(`${d}T12:00:00`);
-const fmtDate = (d) => parse(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-const fmtCount = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+const fmtDate = (d) =>
+  parse(d).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+const fmtCount = (n) =>
+  n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n || 0));
 
 function miles(a, b) {
   const rad = (x) => (x * Math.PI) / 180;
   const h =
     Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 +
-    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
+    Math.cos(rad(a.latitude)) *
+      Math.cos(rad(b.latitude)) *
+      Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
   return 2 * 3958.8 * Math.asin(Math.sqrt(h));
 }
 
+function mapEvent(ev) {
+  const venue = ev?.venue || {};
+  const primary = ev?.performers?.[0] || {};
+  const rawDate = ev?.datetime_local || ev?.datetime_utc || '';
+  const localDay = String(rawDate).slice(0, 10);
+  const lat = Number(venue?.location?.lat);
+  const lng = Number(venue?.location?.lon);
+
+  return {
+    id: String(ev?.id),
+    artist: primary?.name || ev?.short_title || ev?.title || 'Concert',
+    venue: venue?.name || 'Venue TBA',
+    city:
+      venue?.display_location ||
+      [venue?.city, venue?.state].filter(Boolean).join(', ') ||
+      'Location TBA',
+    date: /^\d{4}-\d{2}-\d{2}$/.test(localDay)
+      ? localDay
+      : new Date().toISOString().slice(0, 10),
+    lat: Number.isFinite(lat) ? lat : DEFAULT_CENTER.latitude,
+    lng: Number.isFinite(lng) ? lng : DEFAULT_CENTER.longitude,
+    popularity: Math.round(Number(ev?.popularity ?? primary?.score ?? 0) * 100000),
+    url: ev?.url || primary?.url || venue?.url || '',
+  };
+}
+
+async function fetchConcerts({ origin, query, filter, signal }) {
+  const cleanClientId = String(SEATGEEK_CLIENT_ID || '').trim();
+  if (!cleanClientId) {
+    throw new Error('Set EXPO_PUBLIC_SEATGEEK_CLIENT_ID to fetch SeatGeek concerts.');
+  }
+
+  const lat = Number(origin?.latitude);
+  const lon = Number(origin?.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    throw new Error('Invalid coordinates for concert search.');
+  }
+
+  const params = new URLSearchParams({
+    client_id: cleanClientId,
+    'taxonomies.name': 'concert',
+    lat: String(lat),
+    lon: String(lon),
+    range: '35mi',
+    per_page: '30',
+    sort: filter === 'popular' ? 'score.desc' : 'datetime_local.asc',
+  });
+
+  const trimmedQuery = query.trim();
+  if (trimmedQuery) {
+    params.set('q', trimmedQuery);
+  }
+
+  const url = `https://api.seatgeek.com/2/events?${params.toString()}`;
+  const res = await fetch(url, { signal });
+
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const body = await res.json();
+      detail = body?.message || body?.error || '';
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new Error(
+      detail ? `SeatGeek request failed (400): ${detail}` : `SeatGeek request failed (${res.status}).`
+    );
+  }
+
+  const data = await res.json();
+  return Array.isArray(data?.events) ? data.events.map(mapEvent) : [];
+}
+
 async function openSite(url) {
+  if (!url || !/^https?:\/\//i.test(url)) {
+    const msg = 'No official link available for this concert.';
+    if (Platform.OS === 'web') window.alert(msg);
+    else Alert.alert('Unavailable', msg);
+    return;
+  }
+
   try {
     if (Platform.OS === 'web') window.open(url, '_blank', 'noopener,noreferrer');
     else await Linking.openURL(url);
@@ -51,6 +142,10 @@ export function ConcertScreen() {
   const [locStatus, setLocStatus] = useState('loading'); // loading | ready | denied | error
   const [filter, setFilter] = useState('earliest');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [rawConcerts, setRawConcerts] = useState([]);
+  const [loadingEvents, setLoadingEvents] = useState(true);
+  const [error, setError] = useState('');
 
   const locate = useCallback(async () => {
     setLocStatus('loading');
@@ -73,15 +168,54 @@ export function ConcertScreen() {
     locate();
   }, [locate]);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const origin = user ?? DEFAULT_CENTER;
+
+  const loadConcerts = useCallback(
+    async (signal) => {
+      setLoadingEvents(true);
+      setError('');
+      try {
+        const items = await fetchConcerts({
+          origin,
+          query: debouncedSearch,
+          filter,
+          signal,
+        });
+        setRawConcerts(items);
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+        setRawConcerts([]);
+        setError(err instanceof Error ? err.message : 'Unable to load concerts.');
+      } finally {
+        setLoadingEvents(false);
+      }
+    },
+    [origin, debouncedSearch, filter]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadConcerts(controller.signal);
+    return () => controller.abort();
+  }, [loadConcerts]);
+
   const concerts = useMemo(() => {
-    const origin = user ?? DEFAULT_CENTER;
     const today = new Date().setHours(0, 0, 0, 0);
     const q = search.trim().toLowerCase();
 
-    const list = CONCERTS
-      .filter((c) => parse(c.date) >= today) // hide past concerts
+    const list = rawConcerts
+      .filter((c) => parse(c.date) >= today)
       .map((c) => ({ ...c, distance: miles(origin, { latitude: c.lat, longitude: c.lng }) }))
-      .filter((c) => !q || [c.artist, c.venue, c.city, fmtDate(c.date)].join(' ').toLowerCase().includes(q));
+      .filter(
+        (c) =>
+          !q ||
+          [c.artist, c.venue, c.city, fmtDate(c.date)].join(' ').toLowerCase().includes(q)
+      );
 
     const sorts = {
       nearest: (a, b) => a.distance - b.distance,
@@ -89,7 +223,7 @@ export function ConcertScreen() {
       popular: (a, b) => b.popularity - a.popularity,
     };
     return list.sort(sorts[filter]);
-  }, [user, search, filter]);
+  }, [rawConcerts, origin, search, filter]);
 
   const needsLocation = filter === 'nearest' && !user && locStatus !== 'loading';
 
@@ -119,7 +253,9 @@ export function ConcertScreen() {
             accessibilityRole="button"
             accessibilityState={{ selected: filter === f.key }}
           >
-            <Text style={[styles.chipText, filter === f.key && styles.chipTextOn]}>{f.label}</Text>
+            <Text style={[styles.chipText, filter === f.key && styles.chipTextOn]}>
+              {f.label}
+            </Text>
           </Pressable>
         ))}
         <Text style={styles.count}>{concerts.length}</Text>
@@ -133,41 +269,56 @@ export function ConcertScreen() {
         </Pressable>
       ) : null}
 
-      <FlatList
-        style={styles.flex}
-        data={concerts}
-        keyExtractor={(c) => c.id}
-        contentContainerStyle={styles.list}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={<Text style={styles.empty}>No concerts found.</Text>}
-        renderItem={({ item }) => (
-          <Pressable
-            style={styles.card}
-            onPress={() => openSite(item.url)}
-            accessibilityRole="link"
-            accessibilityLabel={`${item.artist} at ${item.venue}. Open official website.`}
-          >
-            <View style={styles.dateBox}>
-              <Text style={styles.month}>
-                {parse(item.date).toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}
-              </Text>
-              <Text style={styles.day}>{parse(item.date).getDate()}</Text>
-            </View>
-
-            <View style={styles.flex}>
-              <Text style={styles.artist}>{item.artist}</Text>
-              <Text style={styles.venue}>{item.venue}</Text>
-              <Text style={styles.small}>{item.city}</Text>
-              <Text style={styles.small}>
-                {fmtDate(item.date)} · {item.distance.toFixed(1)} mi {user ? 'away' : 'from LA'}
-              </Text>
-              <Text style={styles.small}>★ {fmtCount(item.popularity)} interested</Text>
-            </View>
-
-            <Text style={styles.link}>Official site ↗</Text>
+      {loadingEvents ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.accent} />
+          <Text style={styles.note}>Loading concerts…</Text>
+        </View>
+      ) : error ? (
+        <View style={styles.center}>
+          <Text style={styles.note}>{error}</Text>
+          <Pressable style={styles.retryBtn} onPress={() => loadConcerts()}>
+            <Text style={styles.link}>Retry</Text>
           </Pressable>
-        )}
-      />
+        </View>
+      ) : (
+        <FlatList
+          style={styles.flex}
+          data={concerts}
+          keyExtractor={(c) => c.id}
+          contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={<Text style={styles.empty}>No concerts found.</Text>}
+          renderItem={({ item }) => (
+            <Pressable
+              style={styles.card}
+              onPress={() => openSite(item.url)}
+              accessibilityRole="link"
+              accessibilityLabel={`${item.artist} at ${item.venue}. Open official website.`}
+            >
+              <View style={styles.dateBox}>
+                <Text style={styles.month}>
+                  {parse(item.date).toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}
+                </Text>
+                <Text style={styles.day}>{parse(item.date).getDate()}</Text>
+              </View>
+
+              <View style={styles.flex}>
+                <Text style={styles.artist}>{item.artist}</Text>
+                <Text style={styles.venue}>{item.venue}</Text>
+                <Text style={styles.small}>{item.city}</Text>
+                <Text style={styles.small}>
+                  {fmtDate(item.date)} · {item.distance.toFixed(1)} mi{' '}
+                  {user ? 'away' : 'from LA'}
+                </Text>
+                <Text style={styles.small}>★ {fmtCount(item.popularity)} score</Text>
+              </View>
+
+              <Text style={styles.link}>Official site ↗</Text>
+            </Pressable>
+          )}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -179,25 +330,76 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 26, fontWeight: '700' },
   subtitle: { color: colors.muted, fontSize: 14, marginTop: 3 },
   search: {
-    color: colors.text, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1,
-    borderRadius: 12, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-    marginHorizontal: spacing.lg, marginBottom: spacing.sm,
+    color: colors.text,
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
   },
-  filters: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
-  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  filters: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   chipOn: { borderColor: colors.accent },
   chipText: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   chipTextOn: { color: colors.accent },
   count: { color: colors.muted, fontSize: 13, marginLeft: 'auto' },
-  note: { color: colors.muted, fontSize: 12, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  note: {
+    color: colors.muted,
+    fontSize: 12,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+    textAlign: 'center',
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  retryBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   card: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1,
-    borderColor: colors.border, borderRadius: 14, padding: spacing.md, marginBottom: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
   },
   dateBox: {
-    width: 52, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg,
-    borderRadius: 10, paddingVertical: spacing.sm, marginRight: spacing.md,
+    width: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    paddingVertical: spacing.sm,
+    marginRight: spacing.md,
   },
   month: { color: colors.accent, fontSize: 11, fontWeight: '700' },
   day: { color: colors.text, fontSize: 22, fontWeight: '700', marginTop: 2 },
