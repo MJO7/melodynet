@@ -28,7 +28,13 @@
           "locationWhenInUsePermission": "MelodyNet uses your location to show concerts near you."
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "MelodyNet uses your photo library so you can attach a picture to a post."
+        }
+      ]
     ]
   }
 }

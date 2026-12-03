@@ -373,7 +373,8 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontWeight: '600', fontSize: 15 },
   muted: { color: colors.muted, fontSize: 13 },
   body: { color: colors.text, fontSize: 15, lineHeight: 21, marginBottom: spacing.md },
-  image: { width: '100%', aspectRatio: 1, borderRadius: 12, marginBottom: spacing.md },
+  // 16:9 rather than a full square: a square photo took up most of the screen in the feed.
+  image: { width: '100%', aspectRatio: 16 / 9, borderRadius: 12, marginBottom: spacing.md },
   coverWrap: { width: 52, height: 52, marginRight: spacing.md, alignItems: 'center', justifyContent: 'center' },
   cover: { position: 'absolute', width: 52, height: 52, borderRadius: 8 },
   coverPlay: { color: '#fff', fontSize: 16, textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 4 },
