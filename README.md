@@ -241,7 +241,7 @@ On Windows with the bundled database, use
 |---|---|
 | App says "Cannot reach the server" | Start the API (`node index.js` in `backend/`). On a phone, check `EXPO_PUBLIC_API_URL`. |
 | `JWT_SECRET is not set` | Create `backend/.env` and run `node index.js` from inside `backend/`. |
-| `{"ok":true,"db":false}` or a 503 from `/health` | The API can't reach the database. Check `DATABASE_URL`. |
+| `/health` returns 503 | The API can't reach the database. Check `DATABASE_URL`. |
 | `EADDRINUSE ... :3000` | Another API is running. Stop it or change `PORT`. |
 | Feed is empty | Run `node scripts/seed.js` in `backend/`, or make a post. |
 | `Failed to resolve plugin ... expo-secure-store` or a missing package | Run `npm ci` in `mobile/`. |
