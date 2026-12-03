@@ -20,19 +20,21 @@ router.post('/posts/:id/comments', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'body is required, up to 1000 chars' });
   }
 
-  let id;
+  let comment;
   try {
-    const ins = await pool.query(
-      'INSERT INTO comments (post_id, author_id, body) VALUES ($1, $2, $3) RETURNING id',
-      [postId, req.user.id, body]
-    );
-    id = ins.rows[0].id;
+    comment = await pool.withTransaction(async (db) => {
+      const ins = await db.query(
+        'INSERT INTO comments (post_id, author_id, body) VALUES ($1, $2, $3) RETURNING id',
+        [postId, req.user.id, body]
+      );
+      const { rows } = await db.query(`${COMMENT_SELECT} WHERE c.id = $1`, [ins.rows[0].id]);
+      return rows[0];
+    });
   } catch (err) {
     if (err.code === '23503') return res.status(404).json({ error: 'post not found' });
     throw err;
   }
-  const { rows } = await pool.query(`${COMMENT_SELECT} WHERE c.id = $1`, [id]);
-  res.status(201).json({ comment: rows[0] });
+  res.status(201).json({ comment });
 });
 
 // GET /posts/:id/comments?limit=&after=  (oldest first; `after` is a comment-id cursor)
@@ -57,12 +59,15 @@ router.get('/posts/:id/comments', async (req, res) => {
 router.delete('/comments/:id', requireAuth, async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(404).json({ error: 'comment not found' });
-  const found = await pool.query('SELECT author_id FROM comments WHERE id = $1', [id]);
-  if (!found.rows[0]) return res.status(404).json({ error: 'comment not found' });
-  if (String(found.rows[0].author_id) !== String(req.user.id)) {
-    return res.status(403).json({ error: 'not your comment' });
-  }
-  await pool.query('DELETE FROM comments WHERE id = $1', [id]);
+  const result = await pool.withTransaction(async (db) => {
+    const found = await db.query('SELECT author_id FROM comments WHERE id = $1 FOR UPDATE', [id]);
+    if (!found.rows[0]) return 404;
+    if (String(found.rows[0].author_id) !== String(req.user.id)) return 403;
+    await db.query('DELETE FROM comments WHERE id = $1', [id]);
+    return 204;
+  });
+  if (result === 404) return res.status(404).json({ error: 'comment not found' });
+  if (result === 403) return res.status(403).json({ error: 'not your comment' });
   res.status(204).end();
 });
 

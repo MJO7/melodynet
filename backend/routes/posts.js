@@ -65,20 +65,22 @@ router.post('/posts', requireAuth, async (req, res) => {
     if (!songId) return res.status(400).json({ error: 'invalid song_id' });
   }
 
-  let id;
+  let post;
   try {
-    const ins = await pool.query(
-      `INSERT INTO posts (author_id, song_id, body, image_url, audio_url)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [req.user.id, songId, body, imageUrl, audioUrl]
-    );
-    id = ins.rows[0].id;
+    post = await pool.withTransaction(async (db) => {
+      const ins = await db.query(
+        `INSERT INTO posts (author_id, song_id, body, image_url, audio_url)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [req.user.id, songId, body, imageUrl, audioUrl]
+      );
+      const { rows } = await db.query(`${POST_SELECT} WHERE p.id = $2`, [req.user.id, ins.rows[0].id]);
+      return rows[0];
+    });
   } catch (err) {
     if (err.code === '23503') return res.status(400).json({ error: 'song not found' });
     throw err;
   }
-  const { rows } = await pool.query(`${POST_SELECT} WHERE p.id = $2`, [req.user.id, id]);
-  res.status(201).json({ post: rows[0] });
+  res.status(201).json({ post });
 });
 
 // GET /posts/:id
@@ -94,12 +96,15 @@ router.get('/posts/:id', optionalAuth, async (req, res) => {
 router.delete('/posts/:id', requireAuth, async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(404).json({ error: 'post not found' });
-  const found = await pool.query('SELECT author_id FROM posts WHERE id = $1', [id]);
-  if (!found.rows[0]) return res.status(404).json({ error: 'post not found' });
-  if (String(found.rows[0].author_id) !== String(req.user.id)) {
-    return res.status(403).json({ error: 'not your post' });
-  }
-  await pool.query('DELETE FROM posts WHERE id = $1', [id]);
+  const result = await pool.withTransaction(async (db) => {
+    const found = await db.query('SELECT author_id FROM posts WHERE id = $1 FOR UPDATE', [id]);
+    if (!found.rows[0]) return 404;
+    if (String(found.rows[0].author_id) !== String(req.user.id)) return 403;
+    await db.query('DELETE FROM posts WHERE id = $1', [id]);
+    return 204;
+  });
+  if (result === 404) return res.status(404).json({ error: 'post not found' });
+  if (result === 403) return res.status(403).json({ error: 'not your post' });
   res.status(204).end();
 });
 
