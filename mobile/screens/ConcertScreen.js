@@ -62,11 +62,9 @@ function mapEvent(ev) {
       venue?.display_location ||
       [venue?.city, venue?.state].filter(Boolean).join(', ') ||
       'Location TBA',
-    date: /^\d{4}-\d{2}-\d{2}$/.test(localDay)
-      ? localDay
-      : new Date().toISOString().slice(0, 10),
-    lat: Number.isFinite(lat) ? lat : DEFAULT_CENTER.latitude,
-    lng: Number.isFinite(lng) ? lng : DEFAULT_CENTER.longitude,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(localDay) ? localDay : null,
+    lat: Number.isFinite(lat) && venue?.location ? lat : null,
+    lng: Number.isFinite(lng) && venue?.location ? lng : null,
     popularity: Math.round(Number(ev?.popularity ?? primary?.score ?? 0) * 100000),
     url: ev?.url || primary?.url || venue?.url || '',
   };
@@ -75,7 +73,7 @@ function mapEvent(ev) {
 async function fetchConcerts({ origin, query, filter, signal }) {
   const cleanClientId = String(SEATGEEK_CLIENT_ID || '').trim();
   if (!cleanClientId) {
-    throw new Error('Set EXPO_PUBLIC_SEATGEEK_CLIENT_ID to fetch SeatGeek concerts.');
+    throw new Error('Concerts need a SeatGeek client ID: copy mobile/.env.example to mobile/.env, fill it in, and restart Expo.');
   }
 
   const lat = Number(origin?.latitude);
@@ -116,7 +114,7 @@ async function fetchConcerts({ origin, query, filter, signal }) {
   }
 
   const data = await res.json();
-  return Array.isArray(data?.events) ? data.events.map(mapEvent) : [];
+  return Array.isArray(data?.events) ? data.events.map(mapEvent).filter((c) => c.date) : [];
 }
 
 async function openSite(url) {
@@ -210,7 +208,11 @@ export function ConcertScreen() {
 
     const list = rawConcerts
       .filter((c) => parse(c.date) >= today)
-      .map((c) => ({ ...c, distance: miles(origin, { latitude: c.lat, longitude: c.lng }) }))
+      .map((c) => ({
+        ...c,
+        // Venues without coordinates have no distance; they sort last by distance.
+        distance: c.lat == null || c.lng == null ? null : miles(origin, { latitude: c.lat, longitude: c.lng }),
+      }))
       .filter(
         (c) =>
           !q ||
@@ -218,7 +220,7 @@ export function ConcertScreen() {
       );
 
     const sorts = {
-      nearest: (a, b) => a.distance - b.distance,
+      nearest: (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity),
       earliest: (a, b) => parse(a.date) - parse(b.date),
       popular: (a, b) => b.popularity - a.popularity,
     };
@@ -308,8 +310,10 @@ export function ConcertScreen() {
                 <Text style={styles.venue}>{item.venue}</Text>
                 <Text style={styles.small}>{item.city}</Text>
                 <Text style={styles.small}>
-                  {fmtDate(item.date)} · {item.distance.toFixed(1)} mi{' '}
-                  {user ? 'away' : 'from LA'}
+                  {fmtDate(item.date)}
+                  {item.distance == null
+                    ? ' · distance unknown'
+                    : ` · ${item.distance.toFixed(1)} mi ${user ? 'away' : 'from LA'}`}
                 </Text>
                 <Text style={styles.small}>★ {fmtCount(item.popularity)} score</Text>
               </View>
