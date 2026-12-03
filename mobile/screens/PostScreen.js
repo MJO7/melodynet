@@ -6,13 +6,16 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { SignInButton } from '../components/SignInButton';
 import { request } from '../lib/api';
+import { API_BASE } from '../config';
 import { getSession } from '../lib/session';
 import { colors, spacing } from '../theme';
 
@@ -35,6 +38,7 @@ export function PostScreen({ signedIn = false, onSignIn, onPosted }) {
   const [audioUrl, setAudioUrl] = useState('');
   const [showLinks, setShowLinks] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState('');
   const searchSeq = useRef(0);
 
@@ -72,6 +76,84 @@ export function PostScreen({ signedIn = false, onSignIn, onPosted }) {
     if (image && (!isHttpUrl(image) || image.length > MAX_URL)) return 'The image link must be a valid http(s) URL.';
     if (audio && (!isHttpUrl(audio) || audio.length > MAX_URL)) return 'The audio link must be a valid http(s) URL.';
     return '';
+  }
+
+  // Pick an image from the library, upload it, and use the returned URL as image_url.
+  // Expo SDK 58's fetch only understands Blob/File parts, so a React Native
+  // {uri, name, type} part throws "Unsupported FormDataPart implementation".
+  // XMLHttpRequest still supports that part, so native uploads go through it.
+  function uploadImage(form) {
+    if (Platform.OS === 'web') {
+      return fetch(`${API_BASE}/uploads`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: form,
+      }).then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.error || `Upload failed (${res.status})`);
+        return data;
+      });
+    }
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/uploads`);
+      xhr.setRequestHeader('authorization', `Bearer ${token}`);
+      xhr.onload = () => {
+        let data = null;
+        try {
+          data = JSON.parse(xhr.responseText);
+        } catch {}
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new Error(data?.error || `Upload failed (${xhr.status})`));
+      };
+      xhr.onerror = () => reject(new Error(`Could not reach the server at ${API_BASE} to upload the photo.`));
+      xhr.send(form);
+    });
+  }
+
+  // Web picks a File; native sends the local URI as multipart form data.
+  async function attachPhoto() {
+    setError('');
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          setError('Photo access is needed to attach an image.');
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+      });
+      if (result.canceled) return;
+
+      const asset = result.assets[0];
+      setUploadingImage(true);
+
+      const form = new FormData();
+      if (Platform.OS === 'web') {
+        const blob = await (await fetch(asset.uri)).blob();
+        form.append('image', blob, asset.fileName || 'photo.jpg');
+      } else {
+        form.append('image', {
+          uri: asset.uri,
+          name: asset.fileName || 'photo.jpg',
+          type: asset.mimeType || 'image/jpeg',
+        });
+      }
+
+      const data = await uploadImage(form);
+
+      setImageUrl(data.url);
+      setShowLinks(true);
+    } catch (err) {
+      setError(err.message || 'Could not attach that image.');
+    } finally {
+      setUploadingImage(false);
+    }
   }
 
   async function submit() {
@@ -211,6 +293,35 @@ export function PostScreen({ signedIn = false, onSignIn, onPosted }) {
             </>
           )}
 
+          <Pressable
+            onPress={attachPhoto}
+            disabled={uploadingImage}
+            style={styles.attach}
+            accessibilityRole="button"
+            accessibilityLabel="Attach a photo"
+          >
+            {uploadingImage ? (
+              <ActivityIndicator color={colors.accent} size="small" />
+            ) : (
+              <Text style={styles.attachText}>
+                {image ? '+ Replace photo' : '+ Attach a photo'}
+              </Text>
+            )}
+          </Pressable>
+
+          {image ? (
+            <View style={styles.previewWrap}>
+              <Image source={{ uri: image }} style={styles.preview} resizeMode="cover" />
+              <Pressable
+                onPress={() => setImageUrl('')}
+                style={styles.previewRemove}
+                accessibilityLabel="Remove photo"
+              >
+                <Text style={styles.remove}>✕</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           <Pressable onPress={() => setShowLinks((v) => !v)} style={styles.toggle}>
             <Text style={styles.toggleText}>
               {showLinks ? '− Hide image and audio links' : '+ Add an image or audio link'}
@@ -326,6 +437,25 @@ const styles = StyleSheet.create({
   remove: { color: colors.muted, fontSize: 16, paddingHorizontal: spacing.sm },
   toggle: { marginTop: spacing.lg, marginBottom: spacing.sm },
   toggleText: { color: colors.accent, fontWeight: '600', fontSize: 14 },
+  attach: { marginTop: spacing.lg, paddingVertical: spacing.sm, alignSelf: 'flex-start' },
+  attachText: { color: colors.accent, fontWeight: '700', fontSize: 14 },
+  previewWrap: {
+    position: 'relative',
+    marginTop: spacing.sm,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.card,
+  },
+  preview: { width: '100%', height: 180 },
+  previewRemove: {
+    position: 'absolute',
+    top: spacing.sm,
+    right: spacing.sm,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 999,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+  },
   error: { color: '#e11d48', fontSize: 13, marginTop: spacing.md },
   centered: {
     flex: 1,
