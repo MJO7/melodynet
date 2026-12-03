@@ -10,8 +10,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing } from '../theme';
+import { API_BASE } from '../config';
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || '';
+const API_BASE_URL = API_BASE;
 const SEARCH_TYPES = ['all', 'posts', 'users', 'songs', 'artists'];
 const DEBOUNCE_MS = 250;
 

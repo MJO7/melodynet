@@ -111,7 +111,7 @@ async function fetchConcerts({ origin, query, filter, signal }) {
       // Ignore non-JSON error body
     }
     throw new Error(
-      detail ? `SeatGeek request failed (400): ${detail}` : `SeatGeek request failed (${res.status}).`
+      detail ? `SeatGeek request failed (${res.status}): ${detail}` : `SeatGeek request failed (${res.status}).`
     );
   }
 
