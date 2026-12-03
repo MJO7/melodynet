@@ -134,7 +134,7 @@ export function ProfileScreen({
   if (!username) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <View style={styles.header}>
+        <View style={[styles.header, styles.headerPadded]}>
           <Text style={styles.title}>Profile</Text>
           <SignInButton onPress={onSignIn} />
         </View>
@@ -149,7 +149,7 @@ export function ProfileScreen({
   if (loading && !profile) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <View style={styles.header}>
+        <View style={[styles.header, styles.headerPadded]}>
           <View style={styles.headerLeft}>
             {onBack ? (
               <Pressable onPress={onBack} hitSlop={10} style={styles.back}>
@@ -169,7 +169,7 @@ export function ProfileScreen({
   if (error && !profile) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <View style={styles.header}>
+        <View style={[styles.header, styles.headerPadded]}>
           <View style={styles.headerLeft}>
             {onBack ? (
               <Pressable onPress={onBack} hitSlop={10} style={styles.back}>
@@ -348,6 +348,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: spacing.md,
   },
+  headerPadded: { paddingHorizontal: spacing.lg },
   title: { color: colors.text, fontSize: 22, fontWeight: '800' },
   headerLeft: { flexDirection: 'row', alignItems: 'center' },
   back: { paddingRight: spacing.sm, paddingVertical: 4 },
