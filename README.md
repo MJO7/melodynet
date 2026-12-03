@@ -209,9 +209,11 @@ cd backend
 TEST_DATABASE_URL=postgres://localhost:5432/melodynet_test node --test --test-concurrency=1 test/
 ```
 
-Expected: **59 tests pass**. They cover accounts, posts, reactions, follows, search, explore,
-verified artists, audio serving and security (input hardening and login rate limiting). Run the
-files one at a time (`--test-concurrency=1`) because they share one database.
+Expected: **63 tests pass**. They cover accounts, posts, reactions, follows, search, explore,
+verified artists, audio serving, photo uploads and security (input hardening and login rate
+limiting). Run the files one at a time (`--test-concurrency=1`) because they share one database.
+
+From `backend/`, `npm test` runs that same command once `TEST_DATABASE_URL` is set.
 
 On Windows with the bundled database, use
 `$env:TEST_DATABASE_URL = "postgres://postgres@127.0.0.1:5433/melodynet_test"` and run each
