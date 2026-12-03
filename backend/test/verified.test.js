@@ -69,6 +69,7 @@ if (!canRun) {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
     await db.query(sql('db/migrations/001_init.sql'));
     await db.query(sql('db/migrations/002_reaction_levels.sql'));
+    await db.query(sql('db/migrations/004_song_audio.sql'));
     await db.query(sql('db/seed/001_artists_songs.sql'));
 
     const seeded = (await db.query(

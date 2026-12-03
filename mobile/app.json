@@ -27,7 +27,8 @@
         {
           "locationWhenInUsePermission": "MelodyNet uses your location to show concerts near you."
         }
-      ]
+      ],
+      "expo-audio"
     ]
   }
 }

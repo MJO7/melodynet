@@ -47,8 +47,10 @@ All commands assume you start in the repository root:
 ```
 melodynet/
 ├── backend/          Express API, migrations runner, seed script
-├── db/migrations/    001_init.sql, 002_reaction_levels.sql, 003_song_genres.sql
-├── db/seed/          sample artists and songs (SQL)
+│   └── public/audio/ the audio clips (served at /media/audio/)
+├── db/migrations/    001_init.sql ... 004_song_audio.sql
+├── db/seed/          sample artists, songs and audio clips (SQL)
+├── tools/audio/      script that builds the audio clips (see section 4)
 └── mobile/           React Native (Expo) app
 ```
 
@@ -93,6 +95,7 @@ createdb -U postgres melodynet_dev
 psql -U postgres -d melodynet_dev -f db/migrations/001_init.sql
 psql -U postgres -d melodynet_dev -f db/migrations/002_reaction_levels.sql
 psql -U postgres -d melodynet_dev -f db/migrations/003_song_genres.sql
+psql -U postgres -d melodynet_dev -f db/migrations/004_song_audio.sql
 ```
 
 macOS/Homebrew note: your superuser is usually your own username, so drop `-U postgres`.
@@ -146,7 +149,7 @@ const { Client } = require('pg');
 
   const db = new Client({ connectionString: appUrl });
   await db.connect();
-  for (const file of ['001_init.sql', '002_reaction_levels.sql', '003_song_genres.sql']) {
+  for (const file of ['001_init.sql', '002_reaction_levels.sql', '003_song_genres.sql', '004_song_audio.sql']) {
     await db.query(fs.readFileSync(`../db/migrations/${file}`, 'utf8'));
   }
   await db.end();
@@ -170,7 +173,35 @@ Expected: `seeded 8 users, 15 songs, 80 posts`.
 
 This fills the feed, search, profiles and explore pages with content. It is optional — the app
 works without it, but everything will look empty until users post. The script is safe to re-run:
-it only replaces its own `seed_` users and sample artists.
+it only replaces its own `seed_` users and sample artists. Every sample post has a song, and every
+song has an audio clip, so every sample post can play (see below).
+
+### Audio clips
+
+Every sample song has a 28-second audio clip, so the play buttons on posts and on the song page
+play real music.
+
+- **Where they live:** `backend/public/audio/*.m4a` (25 files, about 6 MB, committed). The API serves
+  them at `/media/audio/<song>.m4a` with range requests, which iOS needs. The app prefixes its own
+  server address, so the same clip URL works on the web, the simulator and a phone.
+- **How a post gets audio:** `songs.preview_url` holds a song's clip. A post plays its own audio link
+  if it has one, otherwise its song's clip, so any post that picks a song can play.
+- **The music:** tracks by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The clips are shortened and volume-adjusted,
+  and each song page shows its credit. The full list is in [Audio credits](#12-audio-credits).
+- **An existing database** (made before audio) needs the new column and the clips attached:
+
+  ```bash
+  psql -d melodynet_dev -f db/migrations/004_song_audio.sql
+  psql -d melodynet_dev -f db/seed/003_song_audio.sql
+  ```
+
+  `003_song_audio.sql` is for the songs in `db/seed/001_artists_songs.sql`. The songs from
+  `node scripts/seed.js` already get their clips when the script runs.
+- **Rebuilding the clips** (only to change which tracks are used): edit `tools/audio/manifest.json`,
+  then run `python3 tools/audio/build.py`. It needs macOS (it uses the built-in `afconvert`) and
+  Python with `numpy`, downloads the tracks, and rewrites the clips, `credits.json` and
+  `db/seed/003_song_audio.sql`.
 
 ---
 
@@ -297,6 +328,7 @@ cd backend
 $env:TEST_DATABASE_URL = "postgres://postgres@127.0.0.1:5433/melodynet_test"
 
 node --test --test-isolation=none test/api.test.js
+node --test --test-isolation=none test/audio.test.js
 node --test --test-isolation=none test/explore.test.js
 node --test --test-isolation=none test/security.test.js
 node --test --test-isolation=none test/verified.test.js
@@ -327,7 +359,8 @@ There is no `npm test` script; `npm test` in `backend/` still prints the placeho
 | DELETE | `/posts/:id` | ✓ | Delete your post |
 | GET/POST | `/posts/:id/comments` | — / ✓ | Comments |
 | PUT/DELETE | `/posts/:id/reaction` | ✓ | Set or remove your reaction |
-| GET | `/songs/:id`, `/artists/:id` | optional | Song and artist pages |
+| GET | `/songs/:id`, `/artists/:id` | optional | Song and artist pages (a song includes `preview_url` and `audio_credit`) |
+| GET | `/media/audio/:file` | — | Audio clips (range requests supported) |
 | GET | `/search?q=` | optional | Posts, users, songs and artists |
 | GET | `/explore?sort=` | optional | `newest`, `trending`, `following`, `recommended` |
 
@@ -356,5 +389,41 @@ There is no `npm test` script; `npm test` in `backend/` still prints the placeho
   tarball (not in Git) so the app can run without extra configuration.
 - Ports used by default: **3000** (API), **5433** (bundled database), **5432** (your own
   PostgreSQL), **8081** (Metro).
-- Not yet implemented: file uploads (images/audio are pasted as URLs), live concert data
-  (the concerts tab uses built-in sample shows), and an interactive map.
+- Not yet implemented: file uploads (images/audio are pasted as URLs) and an interactive map.
+  The concerts tab loads live shows from the SeatGeek API (see `mobile/config.js`).
+
+---
+
+## 12. Audio credits
+
+The audio clips are excerpts of music by **Kevin MacLeod** ([incompetech.com](https://incompetech.com)),
+licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+Each clip was shortened and its volume adjusted. Each song page in the app shows the credit for its clip.
+
+| Song in MelodyNet | Artist in MelodyNet | Track by Kevin MacLeod |
+|---|---|---|
+| Aurelia | Halcyon Choir | "Ether Vox" |
+| Vespers | Halcyon Choir | "Night Vigil" |
+| Pine and Ember | Juniper Hollow | "Evening" |
+| Slow River | Juniper Hollow | "Morning" |
+| Blue Note Mornings | Kilo Sunrise | "Study And Relax" |
+| Golden Hour | Kilo Sunrise | "Too Cool" |
+| Gold Coast Drive | Kofi Mensah | "Dubakupado" |
+| Market Day | Kofi Mensah | "Bumba Crossing" |
+| After Hours | Midnight Club | "Late Night Radio" |
+| Midnight Drive | Midnight Club | "Ethernight Club" |
+| Neon Rain | Midnight Club | "Mesmerizing Galaxy" |
+| Last Train Home | Nova Lane | "Limit 70" |
+| Midnight Static | Nova Lane | "Brain Dance" |
+| Paper Satellites | Nova Lane | "Newer Wave" |
+| Cotton Candy Sky | Pink & White | "Glitter Blast" |
+| Sugar Rush | Pink & White | "Werq" |
+| Harbor Lights | The Quiet Hours | "Angel Share" |
+| Slow Parade | The Quiet Hours | "Still Pickin" |
+| Winter Kitchen | The Quiet Hours | "Southern Gothic" |
+| Encore | The Stage Left | "Exhilarate" |
+| Front Row | The Stage Left | "Ready Aim Fire" |
+| Soundcheck | The Stage Left | "Twisted" |
+| Float On Static | Weightless Band | "Almost Bliss" |
+| Paper Moons | Weightless Band | "Life of Riley" |
+| Weightless | Weightless Band | "Dreamer" |

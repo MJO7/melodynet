@@ -6,6 +6,7 @@ import { CoverArt } from '../components/CoverArt';
 import { request } from '../lib/api';
 import { getSession } from '../lib/session';
 import { toCardPost } from '../lib/cardPost';
+import { usePlayback, togglePlay, formatTime } from '../lib/audio';
 import { colors, spacing } from '../theme';
 
 const formatDuration = (seconds) => {
@@ -25,6 +26,7 @@ export function SongScreen({ id, onBack, onPressArtist, onPressAuthor, onPressSo
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const latest = useRef(0);   // ignores responses that arrive after a newer request
+  const playback = usePlayback(song?.preview_url);
 
   const load = useCallback(
     async (before = null) => {
@@ -87,6 +89,50 @@ export function SongScreen({ id, onBack, onPressArtist, onPressAuthor, onPressSo
           <Text style={styles.meta}>
             {[song.album, formatDuration(song.duration_seconds)].filter(Boolean).join(' · ')}
           </Text>
+
+          {song.preview_url ? (
+            <View style={styles.player}>
+              <Pressable
+                onPress={() => togglePlay(song.preview_url)}
+                style={styles.playButton}
+                accessibilityRole="button"
+                accessibilityLabel={playback.status === 'playing' ? 'Pause clip' : 'Play clip'}
+              >
+                <Text style={styles.playButtonText}>
+                  {playback.status === 'playing'
+                    ? '❚❚  Pause'
+                    : playback.status === 'loading'
+                      ? 'Loading…'
+                      : playback.status === 'error'
+                        ? '▶  Try again'
+                        : '▶  Play clip'}
+                </Text>
+              </Pressable>
+              {playback.status !== 'idle' ? (
+                <>
+                  <View style={styles.bar}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          width: `${
+                            playback.duration > 0 ? Math.min(playback.position / playback.duration, 1) * 100 : 0
+                          }%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.meta}>
+                    {playback.status === 'error'
+                      ? "Couldn't play this clip."
+                      : `${formatTime(playback.position)} / ${formatTime(playback.duration)}`}
+                  </Text>
+                </>
+              ) : null}
+              {song.audio_credit ? <Text style={styles.credit}>{song.audio_credit}</Text> : null}
+            </View>
+          ) : null}
+
           <Text style={styles.section}>Posts with this song</Text>
         </View>
       ) : null}
@@ -159,6 +205,18 @@ const styles = StyleSheet.create({
   },
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '800', lineHeight: 14 },
   meta: { color: colors.muted, fontSize: 13, marginTop: spacing.xs },
+  player: { alignSelf: 'stretch', alignItems: 'center', marginTop: spacing.lg },
+  playButton: {
+    backgroundColor: colors.accent, borderRadius: 999, paddingVertical: 10, paddingHorizontal: 28,
+    minWidth: 150, alignItems: 'center',
+  },
+  playButtonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  bar: {
+    alignSelf: 'stretch', height: 4, borderRadius: 2, backgroundColor: colors.border, marginTop: spacing.md,
+    overflow: 'hidden',
+  },
+  barFill: { height: 4, backgroundColor: colors.accent },
+  credit: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: spacing.md },
   section: {
     color: colors.muted, fontSize: 13, fontWeight: '700', alignSelf: 'flex-start',
     marginTop: spacing.xl,
