@@ -9,7 +9,7 @@ Built with **React Native (Expo)** for the app and **Node.js + Express + Postgre
 
 | | |
 |---|---|
-| **Post** | Write a post, attach a song, and add an image or audio link |
+| **Post** | Write a post, attach a song, upload a photo, or paste image and audio links |
 | **Listen** | Every sample song has a playable 28-second clip, on posts and on the song page |
 | **React and comment** | Dislike / like / very like, plus comments on any post |
 | **Follow** | Profiles with followers, following and a post list |
@@ -233,7 +233,9 @@ On Windows with the bundled database, use
 | GET | `/songs/:id`, `/artists/:id` | optional | Song and artist pages |
 | GET | `/search?q=` | optional | Posts, users, songs, artists |
 | GET | `/explore?sort=` | optional | `newest`, `trending`, `following`, `recommended` |
+| POST | `/uploads` | ✓ | Upload one image (multipart field `image`, max 5 MB) |
 | GET | `/media/audio/:file` | | Audio clips |
+| GET | `/media/uploads/:file` | | Uploaded images |
 
 ## Troubleshooting
 
@@ -253,7 +255,7 @@ On Windows with the bundled database, use
 - `.env` files are gitignored. For the course submission, include `backend/.env` in the tarball
   (not in Git) so the project runs without extra setup.
 - Default ports: **3000** API, **8081** Expo, **5432** PostgreSQL (**5433** for the bundled one).
-- Not built yet: image and audio file uploads (they are pasted as links) and a concert map.
+- Not built yet: audio file uploads (audio is pasted as a link) and a concert map.
 
 ## Credits
 
