@@ -228,6 +228,11 @@ check `DATABASE_URL`.
 
 ## 6. Run the app on this computer (browser)
 
+> **Concerts tab key.** The Concerts tab needs a free SeatGeek client ID
+> ([seatgeek.com/build](https://seatgeek.com/build)). Copy `mobile/.env.example` to `mobile/.env`,
+> set `EXPO_PUBLIC_SEATGEEK_CLIENT_ID=` to your ID, and restart Expo. Without it the tab shows a
+> short setup message and the rest of the app works normally.
+
 From the **repository root**:
 
 ```powershell
@@ -390,7 +395,7 @@ There is no `npm test` script; `npm test` in `backend/` still prints the placeho
 - Ports used by default: **3000** (API), **5433** (bundled database), **5432** (your own
   PostgreSQL), **8081** (Metro).
 - Not yet implemented: file uploads (images/audio are pasted as URLs) and an interactive map.
-  The concerts tab loads live shows from the SeatGeek API (see `mobile/config.js`).
+  The concerts tab loads live shows from the SeatGeek API (needs `EXPO_PUBLIC_SEATGEEK_CLIENT_ID`).
 
 ---
 
